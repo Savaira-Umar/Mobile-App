@@ -1,50 +1,60 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../providers/app_providers.dart';
 
-class LoginScreen extends StatefulWidget {
-  final VoidCallback onLoginSuccess;
-
-  const LoginScreen({
-    super.key,
-    required this.onLoginSuccess,
-  });
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
-  final _emailController = TextEditingController(text: 'savaira@savaira.app');
-  final _passwordController = TextEditingController(text: 'password123');
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _handleLogin() {
-    final email = _emailController.text.trim();
+  Future<void> _handleLogin() async {
+    final username = _usernameController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter both email and password.'),
-          backgroundColor: AppColors.dueRed,
-        ),
-      );
+    if (username.isEmpty || password.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter both username and password.';
+      });
       return;
     }
 
-    widget.onLoginSuccess();
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    final success =
+        await ref.read(authProvider.notifier).login(username, password);
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (!success) {
+        _errorMessage = 'Invalid username or password.';
+      }
+    });
   }
 
   @override
@@ -58,15 +68,15 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Center(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   // Logo
                   SvgPicture.asset(
                     AssetPaths.logoFlower,
-                    width: 36,
-                    height: 28,
+                    width: 34,
+                    height: 26,
                   ),
                   const SizedBox(height: 4),
                   const Text(
@@ -104,11 +114,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 30),
 
                   // Login Card
                   Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
                       color: AppColors.cardWhite,
                       borderRadius: AppTheme.cardBorderRadius,
@@ -122,24 +132,25 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Email Address',
+                          'Username',
                           style: AppTypography.caption,
                         ),
                         const SizedBox(height: 8),
                         TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
+                          controller: _usernameController,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
                           decoration: const InputDecoration(
-                            hintText: 'Enter your email',
+                            hintText: 'Enter your username',
                             prefixIcon: Icon(
-                              Icons.email_outlined,
+                              Icons.person_outline_rounded,
                               color: AppColors.primaryBlue,
                               size: 20,
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
 
                         const Text(
                           'Password',
@@ -149,6 +160,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextField(
                           controller: _passwordController,
                           obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _handleLogin(),
                           decoration: InputDecoration(
                             hintText: 'Enter your password',
                             prefixIcon: const Icon(
@@ -173,11 +186,23 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
 
-                        const SizedBox(height: 26),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            _errorMessage!,
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.dueRed,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 24),
 
                         AppPrimaryButton(
                           label: 'Login',
                           icon: Icons.login_rounded,
+                          isLoading: _isLoading,
                           onPressed: _handleLogin,
                         ),
                       ],

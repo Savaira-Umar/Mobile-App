@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/comment_model.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
 /// Task Comments modal bottom sheet (S10):
-/// - List of comments with author & timestamp
+/// - List of persistent comments with author & timestamp
 /// - Author can edit/delete their own comments
 /// - Send new comment input bar
-class CommentsBottomSheet extends StatefulWidget {
+class CommentsBottomSheet extends ConsumerStatefulWidget {
   final TaskItem task;
-  final String currentUser;
+  final String currentUserName;
 
   const CommentsBottomSheet({
     super.key,
     required this.task,
-    this.currentUser = 'Savaira',
+    required this.currentUserName,
   });
 
   static Future<void> show(
     BuildContext context,
     TaskItem task, {
-    String currentUser = 'Savaira',
+    required String currentUserName,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -33,39 +37,19 @@ class CommentsBottomSheet extends StatefulWidget {
         ),
         child: CommentsBottomSheet(
           task: task,
-          currentUser: currentUser,
+          currentUserName: currentUserName,
         ),
       ),
     );
   }
 
   @override
-  State<CommentsBottomSheet> createState() => _CommentsBottomSheetState();
+  ConsumerState<CommentsBottomSheet> createState() =>
+      _CommentsBottomSheetState();
 }
 
-class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
+class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
   final _inputController = TextEditingController();
-  late List<CommentItem> _comments;
-
-  @override
-  void initState() {
-    super.initState();
-    _comments = DummyData.sampleComments
-        .where((c) => c.taskId == widget.task.id)
-        .toList();
-    if (_comments.isEmpty) {
-      _comments = [
-        CommentItem(
-          id: 'c_auto_1',
-          taskId: widget.task.id,
-          authorName: widget.currentUser == 'Savaira' ? 'Ayesha' : 'Savaira',
-          isMine: false,
-          text: 'Good luck with "${widget.task.title}"! 💕',
-          timestamp: '10:00 AM',
-        ),
-      ];
-    }
-  }
 
   @override
   void dispose() {
@@ -73,33 +57,77 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
     super.dispose();
   }
 
-  void _sendComment() {
+  Future<void> _sendComment() async {
     final text = _inputController.text.trim();
     if (text.isEmpty) return;
 
-    setState(() {
-      _comments.add(
-        CommentItem(
-          id: 'comm_${DateTime.now().millisecondsSinceEpoch}',
-          taskId: widget.task.id,
-          authorName: widget.currentUser,
-          isMine: true,
-          text: text,
-          timestamp: 'Just now',
-        ),
-      );
-      _inputController.clear();
-    });
+    final activeUserId = ref.read(authProvider).activeUserId ?? 'savaira';
+    final now = DateTime.now();
+
+    final comment = CommentItem(
+      id: 'comm_${now.millisecondsSinceEpoch}',
+      taskId: widget.task.id,
+      authorName: widget.currentUserName,
+      authorUserId: activeUserId,
+      text: text,
+      timestamp: now,
+      ownerUserId: widget.task.ownerUserId,
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: activeUserId,
+    );
+
+    _inputController.clear();
+    await ref
+        .read(plannerActionsProvider)
+        .addComment(comment, widget.task.ownerUserId);
   }
 
-  void _deleteComment(int index) {
-    setState(() {
-      _comments.removeAt(index);
-    });
+  Future<void> _editComment(CommentItem comment) async {
+    final controller = TextEditingController(text: comment.text);
+    final updatedText = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppTheme.cardBorderRadius),
+        title: const Text('Edit Note', style: AppTypography.heading3),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Update your note...'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (updatedText != null && updatedText.isNotEmpty) {
+      await ref.read(plannerActionsProvider).updateComment(
+            comment.copyWith(text: updatedText),
+          );
+    }
+  }
+
+  Future<void> _deleteComment(CommentItem comment) async {
+    await ref
+        .read(plannerActionsProvider)
+        .deleteComment(comment, widget.task.ownerUserId);
   }
 
   @override
   Widget build(BuildContext context) {
+    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final commentsAsync = ref.watch(commentsProvider(widget.task.id));
+
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.72,
@@ -113,7 +141,6 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
         child: Column(
           children: [
             const SizedBox(height: 12),
-            // Drag handle
             Center(
               child: Container(
                 width: 40,
@@ -141,7 +168,8 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Notes & Reflections', style: AppTypography.heading3),
+                        const Text('Notes & Reflections',
+                            style: AppTypography.heading3),
                         Text(
                           widget.task.title,
                           maxLines: 1,
@@ -166,45 +194,60 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
 
             // Comments List
             Expanded(
-              child: _comments.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No comments yet. Leave a note or reflection!',
-                        style: AppTypography.bodyMuted,
+              child: commentsAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (err, _) => Center(child: Text('Error: $err')),
+                data: (comments) {
+                  if (comments.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No notes yet. Leave an encouraging message or reflection!',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodyMuted,
+                        ),
                       ),
-                    )
-                  : ListView.builder(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      itemCount: _comments.length,
-                      itemBuilder: (context, index) {
-                        final c = _comments[index];
-                        final isMine = c.isMine || c.authorName == widget.currentUser;
+                    );
+                  }
 
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
+                  return ListView.builder(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    itemCount: comments.length,
+                    itemBuilder: (context, index) {
+                      final c = comments[index];
+                      final isMine = c.authorUserId == activeUserId;
+                      final formattedTime =
+                          DateFormat('d MMM, h:mm a').format(c.timestamp);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isMine
+                              ? AppColors.primaryBlueLight.withValues(alpha: 0.6)
+                              : AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                             color: isMine
-                                ? AppColors.primaryBlueLight.withValues(alpha: 0.6)
-                                : AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isMine
-                                  ? AppColors.primaryBlueBorder
-                                  : AppColors.borderSubtle,
-                            ),
+                                ? AppColors.primaryBlueBorder
+                                : AppColors.borderSubtle,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         c.authorName,
@@ -215,33 +258,47 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                               : AppColors.user2Pink,
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
                                       Text(
-                                        '• ${c.timestamp}',
+                                        '• $formattedTime',
                                         style: AppTypography.caption.copyWith(
                                           fontSize: 10,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  if (isMine)
-                                    GestureDetector(
-                                      onTap: () => _deleteComment(index),
-                                      child: const Icon(
-                                        Icons.delete_outline_rounded,
+                                ),
+                                if (isMine) ...[
+                                  GestureDetector(
+                                    onTap: () => _editComment(c),
+                                    child: const Padding(
+                                      padding: EdgeInsets.only(right: 10),
+                                      child: Icon(
+                                        Icons.edit_outlined,
                                         size: 15,
-                                        color: AppColors.dueRed,
+                                        color: AppColors.primaryBlue,
                                       ),
                                     ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => _deleteComment(c),
+                                    child: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 15,
+                                      color: AppColors.dueRed,
+                                    ),
+                                  ),
                                 ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(c.text, style: AppTypography.body),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(c.text, style: AppTypography.body),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
 
             // Input Bar
@@ -264,7 +321,8 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                         ),
                         border: OutlineInputBorder(
                           borderRadius: AppTheme.pillBorderRadius,
-                          borderSide: const BorderSide(color: AppColors.borderSubtle),
+                          borderSide:
+                              const BorderSide(color: AppColors.borderSubtle),
                         ),
                       ),
                       onSubmitted: (_) => _sendComment(),
@@ -279,7 +337,8 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                       shape: BoxShape.circle,
                     ),
                     child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      icon: const Icon(Icons.send_rounded,
+                          color: Colors.white, size: 18),
                       onPressed: _sendComment,
                     ),
                   ),

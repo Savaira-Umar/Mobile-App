@@ -1,118 +1,65 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/prayer_card.dart';
+import '../../domain/models/namaz_model.dart';
+import '../../providers/app_providers.dart';
 
-class PrayerData {
-  final String name;
-  String time;
-  final IconData skyIcon;
-  final Color iconBg;
-  final Color iconFg;
-  PrayerStatus status;
-
-  PrayerData({
-    required this.name,
-    required this.time,
-    required this.skyIcon,
-    required this.iconBg,
-    required this.iconFg,
-    this.status = PrayerStatus.none,
-  });
-}
-
-class NamazScreen extends StatefulWidget {
+class NamazScreen extends ConsumerStatefulWidget {
   const NamazScreen({super.key});
 
   @override
-  State<NamazScreen> createState() => _NamazScreenState();
+  ConsumerState<NamazScreen> createState() => _NamazScreenState();
 }
 
-class _NamazScreenState extends State<NamazScreen> {
+class _NamazScreenState extends ConsumerState<NamazScreen> {
   DateTime _selectedDate = DateTime.now();
 
-  late List<PrayerData> _prayers;
-
-  @override
-  void initState() {
-    super.initState();
-    _prayers = [
-      PrayerData(
-        name: 'Fajr',
-        time: '05:15 AM',
-        skyIcon: Icons.wb_twilight_rounded,
-        iconBg: AppColors.pastelBlue,
-        iconFg: AppColors.iconBlue,
-        status: PrayerStatus.completed,
-      ),
-      PrayerData(
-        name: 'Zuhar',
-        time: '12:30 PM',
-        skyIcon: Icons.wb_sunny_rounded,
-        iconBg: AppColors.pastelYellow,
-        iconFg: AppColors.iconYellow,
-        status: PrayerStatus.completed,
-      ),
-      PrayerData(
-        name: 'Asar',
-        time: '04:45 PM',
-        skyIcon: Icons.sunny_snowing,
-        iconBg: AppColors.pastelOrange,
-        iconFg: AppColors.iconOrange,
-        status: PrayerStatus.completed,
-      ),
-      PrayerData(
-        name: 'Maghrib',
-        time: '06:20 PM',
-        skyIcon: Icons.nightlight_round,
-        iconBg: AppColors.pastelCoral,
-        iconFg: AppColors.iconCoral,
-        status: PrayerStatus.none,
-      ),
-      PrayerData(
-        name: 'Isha',
-        time: '07:45 PM',
-        skyIcon: Icons.bedtime_rounded,
-        iconBg: AppColors.pastelPurple,
-        iconFg: AppColors.iconPurple,
-        status: PrayerStatus.none,
-      ),
-    ];
+  PrayerStatus _mapStatus(PrayerEntry entry) {
+    if (entry.isDone) return PrayerStatus.completed;
+    if (entry.isMissed) return PrayerStatus.missed;
+    return PrayerStatus.none;
   }
 
-  void _onTick(int index) {
-    setState(() {
-      if (_prayers[index].status == PrayerStatus.completed) {
-        _prayers[index].status = PrayerStatus.none;
-      } else {
-        _prayers[index].status = PrayerStatus.completed;
-      }
-    });
+  Future<void> _onTick(String userId, String dateKey, String prayerKey, PrayerEntry entry) async {
+    final nextStatus = entry.isDone ? 'none' : 'completed';
+    await ref.read(plannerActionsProvider).updatePrayerStatus(
+          ownerUserId: userId,
+          date: dateKey,
+          prayerKey: prayerKey,
+          status: nextStatus,
+        );
   }
 
-  void _onCross(int index) {
-    setState(() {
-      if (_prayers[index].status == PrayerStatus.missed) {
-        _prayers[index].status = PrayerStatus.none;
-      } else {
-        _prayers[index].status = PrayerStatus.missed;
-      }
-    });
+  Future<void> _onCross(String userId, String dateKey, String prayerKey, PrayerEntry entry) async {
+    final nextStatus = entry.isMissed ? 'none' : 'missed';
+    await ref.read(plannerActionsProvider).updatePrayerStatus(
+          ownerUserId: userId,
+          date: dateKey,
+          prayerKey: prayerKey,
+          status: nextStatus,
+        );
   }
 
-  Future<void> _editPrayerTime(int index) async {
+  Future<void> _editPrayerTime(
+      String userId, String dateKey, String prayerKey, String currentTime) async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.now(),
+      initialTime: DateTimeUtils.parseTimeOfDay(currentTime),
     );
-    if (picked != null) {
-      setState(() {
-        _prayers[index].time = picked.format(context);
-      });
+    if (picked != null && mounted) {
+      await ref.read(plannerActionsProvider).updatePrayerTime(
+            ownerUserId: userId,
+            date: dateKey,
+            prayerKey: prayerKey,
+            newTime: picked.format(context),
+          );
     }
   }
 
@@ -144,54 +91,57 @@ class _NamazScreenState extends State<NamazScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final dateKey = DateTimeUtils.toStorageDate(_selectedDate);
     final dateDisplay = DateFormat('EEE, d MMM yyyy').format(_selectedDate);
+
+    final namazAsync =
+        ref.watch(namazProvider((ownerUserId: activeUserId, date: dateKey)));
 
     return SafeArea(
       child: ListView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
-          // Header with Mosque Illustration at top right
-          Stack(
-            clipBehavior: Clip.none,
+          // Header with Clean Symmetrical Mosque Illustration at top right
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Namaz',
-                    style: AppTypography.heading1,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'May Allah accept our prayers',
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.textMuted,
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Namaz',
+                      style: AppTypography.heading1,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      'May Allah accept our prayers',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Positioned(
-                top: -8,
-                right: 0,
-                child: Opacity(
-                  opacity: 0.9,
-                  child: SvgPicture.asset(
-                    AssetPaths.mosque,
-                    width: 76,
-                    height: 64,
-                  ),
+              Opacity(
+                opacity: 0.95,
+                child: SvgPicture.asset(
+                  AssetPaths.mosque,
+                  width: 68,
+                  height: 58,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // Date Selector Pill
+          // Overflow-safe Date Selector Pill
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
             decoration: BoxDecoration(
               color: AppColors.cardWhite,
               borderRadius: BorderRadius.circular(16),
@@ -201,36 +151,48 @@ class _NamazScreenState extends State<NamazScreen> {
               boxShadow: AppTheme.subtleShadow,
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.chevron_left_rounded, size: 22),
                   color: AppColors.primaryBlue,
                   onPressed: _previousDay,
                 ),
-                GestureDetector(
-                  onTap: _pickDate,
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_month_rounded,
-                        size: 15,
-                        color: AppColors.primaryBlue,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        dateDisplay,
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textNavy,
+                Expanded(
+                  child: GestureDetector(
+                    onTap: _pickDate,
+                    behavior: HitTestBehavior.opaque,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.calendar_month_rounded,
+                              size: 14,
+                              color: AppColors.primaryBlue,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              dateDisplay,
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textNavy,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.chevron_right_rounded, size: 22),
                   color: AppColors.primaryBlue,
                   onPressed: _nextDay,
                 ),
@@ -238,31 +200,83 @@ class _NamazScreenState extends State<NamazScreen> {
             ),
           ),
 
-          const SizedBox(height: 18),
-
-          // 5 Prayer Cards
-          ..._prayers.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final prayer = entry.value;
-
-            return PrayerCard(
-              name: prayer.name,
-              time: prayer.time,
-              skyIcon: prayer.skyIcon,
-              iconBg: prayer.iconBg,
-              iconFg: prayer.iconFg,
-              status: prayer.status,
-              onTickTap: () => _onTick(idx),
-              onCrossTap: () => _onCross(idx),
-              onTimeTap: () => _editPrayerTime(idx),
-            );
-          }),
-
           const SizedBox(height: 16),
 
-          // Bottom Arabic Dua Card: "اللهم تقبل منا" + "May Allah accept our prayers" with heart
+          // 5 Prayer Cards from Persistent Repository
+          namazAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => Center(child: Text('Error: $e')),
+            data: (record) {
+              final items = [
+                (
+                  key: 'fajr',
+                  name: 'Fajr',
+                  entry: record.fajr,
+                  icon: Icons.wb_twilight_rounded,
+                  bg: AppColors.pastelBlue,
+                  fg: AppColors.iconBlue,
+                ),
+                (
+                  key: 'zuhar',
+                  name: 'Zuhar',
+                  entry: record.zuhar,
+                  icon: Icons.wb_sunny_rounded,
+                  bg: AppColors.pastelYellow,
+                  fg: AppColors.iconYellow,
+                ),
+                (
+                  key: 'asar',
+                  name: 'Asar',
+                  entry: record.asar,
+                  icon: Icons.sunny_snowing,
+                  bg: AppColors.pastelOrange,
+                  fg: AppColors.iconOrange,
+                ),
+                (
+                  key: 'maghrib',
+                  name: 'Maghrib',
+                  entry: record.maghrib,
+                  icon: Icons.nightlight_round,
+                  bg: AppColors.pastelCoral,
+                  fg: AppColors.iconCoral,
+                ),
+                (
+                  key: 'isha',
+                  name: 'Isha',
+                  entry: record.isha,
+                  icon: Icons.bedtime_rounded,
+                  bg: AppColors.pastelPurple,
+                  fg: AppColors.iconPurple,
+                ),
+              ];
+
+              return Column(
+                children: items.map((p) {
+                  return PrayerCard(
+                    name: p.name,
+                    time: p.entry.time,
+                    skyIcon: p.icon,
+                    iconBg: p.bg,
+                    iconFg: p.fg,
+                    status: _mapStatus(p.entry),
+                    onTickTap: () => _onTick(activeUserId, dateKey, p.key, p.entry),
+                    onCrossTap: () => _onCross(activeUserId, dateKey, p.key, p.entry),
+                    onTimeTap: () =>
+                        _editPrayerTime(activeUserId, dateKey, p.key, p.entry.time),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+
+          const SizedBox(height: 14),
+
+          // Overflow-safe Bottom Arabic Dua Card
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             decoration: BoxDecoration(
               color: AppColors.primaryBlueLight.withValues(alpha: 0.7),
               borderRadius: AppTheme.cardBorderRadius,
@@ -281,17 +295,21 @@ class _NamazScreenState extends State<NamazScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      'May Allah accept our prayers',
-                      style: AppTypography.bodyMuted.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryBlueDark,
+                    Flexible(
+                      child: Text(
+                        'May Allah accept our prayers',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.bodyMuted.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryBlueDark,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     const Icon(
                       Icons.favorite,
-                      size: 14,
+                      size: 13,
                       color: AppColors.user2Heart,
                     ),
                   ],

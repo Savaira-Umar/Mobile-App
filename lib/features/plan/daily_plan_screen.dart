@@ -1,38 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/task_card.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
-class DailyPlanScreen extends StatefulWidget {
+class DailyPlanScreen extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<TaskItem> onOpenTaskDetails;
-  final VoidCallback onAddTask;
+  final ValueChanged<DateTime> onAddTask;
+  final ValueChanged<TaskItem>? onOpenComments;
 
   const DailyPlanScreen({
     super.key,
     required this.onBack,
     required this.onOpenTaskDetails,
     required this.onAddTask,
+    this.onOpenComments,
   });
 
   @override
-  State<DailyPlanScreen> createState() => _DailyPlanScreenState();
+  ConsumerState<DailyPlanScreen> createState() => _DailyPlanScreenState();
 }
 
-class _DailyPlanScreenState extends State<DailyPlanScreen> {
+class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
   DateTime _currentDate = DateTime.now();
-  late List<TaskItem> _tasks;
-
-  @override
-  void initState() {
-    super.initState();
-    _tasks = List.from(DummyData.initialTodayTasks);
-  }
 
   void _previousDay() {
     setState(() {
@@ -60,16 +58,16 @@ class _DailyPlanScreenState extends State<DailyPlanScreen> {
     }
   }
 
-  void _toggleTask(int index) {
-    setState(() {
-      final task = _tasks[index];
-      _tasks[index] = task.copyWith(isDone: !task.isDone);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
+    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final tasksAsync = ref.watch(tasksProvider(activeUserId));
+    final dateKey = DateTimeUtils.toStorageDate(_currentDate);
     final dateDisplay = DateFormat('EEE, d MMM').format(_currentDate);
+
+    final dayTasks = (tasksAsync.valueOrNull ?? [])
+        .where((t) => t.date == dateKey)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
@@ -83,42 +81,57 @@ class _DailyPlanScreenState extends State<DailyPlanScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Date Selector Pill with arrows
+            // Date Selector Pill with arrows (overflow-safe)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.cardWhite,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     IconButton(
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.chevron_left_rounded),
                       color: AppColors.primaryBlue,
                       onPressed: _previousDay,
                     ),
-                    GestureDetector(
-                      onTap: _pickDate,
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.calendar_today_rounded,
-                            size: 15,
-                            color: AppColors.primaryBlue,
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: _pickDate,
+                        behavior: HitTestBehavior.opaque,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_rounded,
+                                  size: 15,
+                                  color: AppColors.primaryBlue,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  dateDisplay,
+                                  style: AppTypography.heading3
+                                      .copyWith(fontSize: 15),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            dateDisplay,
-                            style: AppTypography.heading3.copyWith(fontSize: 15),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     IconButton(
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.chevron_right_rounded),
                       color: AppColors.primaryBlue,
                       onPressed: _nextDay,
@@ -130,45 +143,52 @@ class _DailyPlanScreenState extends State<DailyPlanScreen> {
 
             // Tasks List
             Expanded(
-              child: _tasks.isEmpty
-                  ? const EmptyStateWidget(
-                      title: 'No tasks planned',
-                      message: 'You have no tasks scheduled for this day yet.',
-                    )
-                  : ListView.builder(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 10,
-                      ),
-                      itemCount: _tasks.length,
-                      itemBuilder: (context, index) {
-                        final task = _tasks[index];
-                        final iconItem = AppIcons.getByKey(task.iconKey);
+              child: tasksAsync.isLoading && dayTasks.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : dayTasks.isEmpty
+                      ? const EmptyStateWidget(
+                          title: 'No tasks planned',
+                          message:
+                              'You have no tasks scheduled for this day yet.',
+                        )
+                      : ListView.builder(
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          itemCount: dayTasks.length,
+                          itemBuilder: (context, index) {
+                            final task = dayTasks[index];
+                            final iconItem = AppIcons.getByKey(task.iconKey);
 
-                        return TaskCard(
-                          title: task.title,
-                          description: task.description,
-                          time: task.time,
-                          icon: iconItem.icon,
-                          iconBg: iconItem.bg,
-                          iconFg: iconItem.fg,
-                          isDone: task.isDone,
-                          isDue: task.isDue,
-                          commentCount: task.commentCount,
-                          onTap: () => widget.onOpenTaskDetails(task),
-                          onToggleDone: () => _toggleTask(index),
-                        );
-                      },
-                    ),
+                            return TaskCard(
+                              title: task.title,
+                              description: task.description,
+                              time: task.time,
+                              icon: iconItem.icon,
+                              iconBg: iconItem.bg,
+                              iconFg: iconItem.fg,
+                              isDone: task.isDone,
+                              isDue: task.isDue,
+                              commentCount: task.commentCount,
+                              onTap: () => widget.onOpenTaskDetails(task),
+                              onToggleDone: () => ref
+                                  .read(plannerActionsProvider)
+                                  .toggleTaskDone(task),
+                              onCommentTap: () =>
+                                  widget.onOpenComments?.call(task),
+                            );
+                          },
+                        ),
             ),
 
             // Bottom + Add Task Button
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               child: AppPrimaryButton(
                 label: '+ Add Task',
-                onPressed: widget.onAddTask,
+                onPressed: () => widget.onAddTask(_currentDate),
               ),
             ),
           ],

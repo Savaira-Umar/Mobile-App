@@ -19,69 +19,74 @@ class SidebarWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 76,
-      decoration: BoxDecoration(
-        color: AppColors.cardWhite,
-        border: Border(
-          right: BorderSide(
-            color: AppColors.borderSubtle.withValues(alpha: 0.7),
-            width: 1.2,
+    return SafeArea(
+      right: false,
+      child: Container(
+        width: 68,
+        margin: const EdgeInsets.only(top: 6, bottom: 6),
+        decoration: BoxDecoration(
+          color: AppColors.cardWhite.withValues(alpha: 0.96),
+          borderRadius: const BorderRadius.only(
+            topRight: Radius.circular(24),
+            bottomRight: Radius.circular(24),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primaryBlue.withValues(alpha: 0.06),
+              blurRadius: 16,
+              offset: const Offset(4, 2),
+            ),
+          ],
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x061F2A44),
-            blurRadius: 10,
-            offset: Offset(2, 0),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        right: false,
         child: Column(
           children: [
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
             // Top: "Savaira" Logo Section
             SvgPicture.asset(
               AssetPaths.logoFlower,
-              width: 22,
-              height: 18,
+              width: 20,
+              height: 16,
             ),
             const SizedBox(height: 2),
-            Text(
-              'Savaira',
-              style: AppTypography.logoScript.copyWith(
-                fontSize: 20,
-                color: AppColors.primaryBlue,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  'Savaira',
+                  style: AppTypography.logoScript.copyWith(
+                    fontSize: 19,
+                    color: AppColors.primaryBlue,
+                  ),
+                ),
               ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 10,
+                  width: 9,
                   height: 1,
-                  color: AppColors.primaryBlue.withValues(alpha: 0.4),
+                  color: AppColors.primaryBlue.withValues(alpha: 0.35),
                 ),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 3),
                   child: Icon(
                     Icons.favorite,
-                    size: 9,
+                    size: 8,
                     color: AppColors.primaryBlue,
                   ),
                 ),
                 Container(
-                  width: 10,
+                  width: 9,
                   height: 1,
-                  color: AppColors.primaryBlue.withValues(alpha: 0.4),
+                  color: AppColors.primaryBlue.withValues(alpha: 0.35),
                 ),
               ],
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
             // 4 Navigation Items
             Expanded(
@@ -96,7 +101,7 @@ class SidebarWidget extends StatelessWidget {
                       activeColor: AppColors.primaryBlue,
                       inactiveColor: AppColors.primaryBlue,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     _buildNavItem(
                       index: 1,
                       label: 'Goals',
@@ -104,7 +109,7 @@ class SidebarWidget extends StatelessWidget {
                       activeColor: AppColors.primaryBlue,
                       inactiveColor: AppColors.doneGreen,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     _buildNavItem(
                       index: 2,
                       label: 'Namaz',
@@ -112,7 +117,8 @@ class SidebarWidget extends StatelessWidget {
                       activeColor: AppColors.primaryBlue,
                       inactiveColor: AppColors.primaryBlueDark,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
+                    // 4th tab ALWAYS says "User 2" and never reveals real name
                     _buildNavItem(
                       index: 3,
                       label: 'User 2',
@@ -126,18 +132,7 @@ class SidebarWidget extends StatelessWidget {
               ),
             ),
 
-            // Bottom: Flower Illustration at bottom-left of sidebar
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8, left: 6),
-              child: Opacity(
-                opacity: 0.9,
-                child: SvgPicture.asset(
-                  AssetPaths.flowerSprig,
-                  width: 58,
-                  height: 70,
-                ),
-              ),
-            ),
+            const SizedBox(height: 12),
           ],
         ),
       ),
@@ -159,15 +154,15 @@ class SidebarWidget extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        width: 62,
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        width: 56,
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
         decoration: BoxDecoration(
           color: isSelected ? activeColor : Colors.transparent,
           borderRadius: AppTheme.pillBorderRadius,
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: activeColor.withValues(alpha: 0.3),
+                    color: activeColor.withValues(alpha: 0.28),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -179,7 +174,7 @@ class SidebarWidget extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 22,
+              size: 21,
               color: isSelected ? Colors.white : inactiveColor,
             ),
             const SizedBox(height: 4),
@@ -194,18 +189,17 @@ class SidebarWidget extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: AppTypography.fontUi,
-                      fontSize: 11,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontSize: 10.5,
+                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                       color: isSelected ? Colors.white : AppColors.textNavy,
                     ),
                   ),
                 ),
                 if (hasLock && !isSelected) ...[
-                  const SizedBox(width: 2),
+                  const SizedBox(width: 1.5),
                   const Icon(
                     Icons.lock_rounded,
-                    size: 9,
+                    size: 8.5,
                     color: AppColors.textLight,
                   ),
                 ],

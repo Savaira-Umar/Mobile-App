@@ -1,41 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/task_card.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
-class WeeklyPlanScreen extends StatefulWidget {
+class WeeklyPlanScreen extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<TaskItem> onOpenTaskDetails;
-  final VoidCallback onAddTask;
+  final ValueChanged<DateTime> onAddTask;
+  final ValueChanged<TaskItem>? onOpenComments;
 
   const WeeklyPlanScreen({
     super.key,
     required this.onBack,
     required this.onOpenTaskDetails,
     required this.onAddTask,
+    this.onOpenComments,
   });
 
   @override
-  State<WeeklyPlanScreen> createState() => _WeeklyPlanScreenState();
+  ConsumerState<WeeklyPlanScreen> createState() => _WeeklyPlanScreenState();
 }
 
-class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
+class _WeeklyPlanScreenState extends ConsumerState<WeeklyPlanScreen> {
   DateTime _weekStart = DateTime.now().subtract(
     Duration(days: DateTime.now().weekday - 1),
   );
   int _selectedDayIndex = DateTime.now().weekday - 1;
-  late List<TaskItem> _tasks;
-
-  @override
-  void initState() {
-    super.initState();
-    _tasks = List.from(DummyData.initialTodayTasks);
-  }
 
   void _previousWeek() {
     setState(() {
@@ -49,18 +48,19 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
     });
   }
 
-  void _toggleTask(int index) {
-    setState(() {
-      final task = _tasks[index];
-      _tasks[index] = task.copyWith(isDone: !task.isDone);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
+    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final tasksAsync = ref.watch(tasksProvider(activeUserId));
+
     final selectedDate = _weekStart.add(Duration(days: _selectedDayIndex));
+    final selectedDateKey = DateTimeUtils.toStorageDate(selectedDate);
     final fullDayHeading = DateFormat('EEEE, d MMM').format(selectedDate);
     const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    final dayTasks = (tasksAsync.valueOrNull ?? [])
+        .where((t) => t.date == selectedDateKey)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
@@ -72,7 +72,8 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
         title: const Text('Weekly Plan'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.calendar_month_rounded, color: AppColors.primaryBlue),
+            icon: const Icon(Icons.calendar_month_rounded,
+                color: AppColors.primaryBlue),
             onPressed: () async {
               final picked = await showDatePicker(
                 context: context,
@@ -82,7 +83,8 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
               );
               if (picked != null) {
                 setState(() {
-                  _weekStart = picked.subtract(Duration(days: picked.weekday - 1));
+                  _weekStart =
+                      picked.subtract(Duration(days: picked.weekday - 1));
                   _selectedDayIndex = picked.weekday - 1;
                 });
               }
@@ -95,18 +97,24 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
           children: [
             // Week navigation header
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
                     icon: const Icon(Icons.chevron_left_rounded),
                     color: AppColors.primaryBlue,
                     onPressed: _previousWeek,
                   ),
-                  Text(
-                    '${DateFormat('d MMM').format(_weekStart)} - ${DateFormat('d MMM yyyy').format(_weekStart.add(const Duration(days: 6)))}',
-                    style: AppTypography.heading3.copyWith(fontSize: 14),
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${DateFormat('d MMM').format(_weekStart)} - ${DateFormat('d MMM yyyy').format(_weekStart.add(const Duration(days: 6)))}',
+                          style: AppTypography.heading3.copyWith(fontSize: 14),
+                        ),
+                      ),
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.chevron_right_rounded),
@@ -117,56 +125,65 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
               ),
             ),
 
-            // Row of weekday chips (Mon to Sun)
+            // Overflow-free row of 7 weekday chips (Mon to Sun)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: List.generate(7, (i) {
                   final dayDate = _weekStart.add(Duration(days: i));
                   final isSelected = _selectedDayIndex == i;
 
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedDayIndex = i;
-                      });
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isSelected ? AppColors.primaryBlue : AppColors.cardWhite,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
+                  return Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedDayIndex = i;
+                        });
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primaryBlue
-                              : AppColors.borderSubtle,
+                              : AppColors.cardWhite,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primaryBlue
+                                : AppColors.borderSubtle,
+                          ),
+                          boxShadow: isSelected ? AppTheme.buttonShadow : null,
                         ),
-                        boxShadow: isSelected ? AppTheme.buttonShadow : null,
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            dayNames[i],
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontUi,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: isSelected ? Colors.white : AppColors.textMuted,
+                        child: Column(
+                          children: [
+                            Text(
+                              dayNames[i],
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontUi,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textMuted,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${dayDate.day}',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontUi,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: isSelected ? Colors.white : AppColors.textNavy,
+                            const SizedBox(height: 3),
+                            Text(
+                              '${dayDate.day}',
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontUi,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textNavy,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -178,7 +195,7 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
 
             // Selected Day Heading
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -194,37 +211,48 @@ class _WeeklyPlanScreenState extends State<WeeklyPlanScreen> {
 
             // Tasks List
             Expanded(
-              child: ListView.builder(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                itemCount: _tasks.length,
-                itemBuilder: (context, index) {
-                  final task = _tasks[index];
-                  final iconItem = AppIcons.getByKey(task.iconKey);
+              child: dayTasks.isEmpty
+                  ? const EmptyStateWidget(
+                      title: 'No tasks for this day',
+                      message: 'Tap "+ Add Task" below to add a task.',
+                    )
+                  : ListView.builder(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      itemCount: dayTasks.length,
+                      itemBuilder: (context, index) {
+                        final task = dayTasks[index];
+                        final iconItem = AppIcons.getByKey(task.iconKey);
 
-                  return TaskCard(
-                    title: task.title,
-                    description: task.description,
-                    time: task.time,
-                    icon: iconItem.icon,
-                    iconBg: iconItem.bg,
-                    iconFg: iconItem.fg,
-                    isDone: task.isDone,
-                    isDue: task.isDue,
-                    commentCount: task.commentCount,
-                    onTap: () => widget.onOpenTaskDetails(task),
-                    onToggleDone: () => _toggleTask(index),
-                  );
-                },
-              ),
+                        return TaskCard(
+                          title: task.title,
+                          description: task.description,
+                          time: task.time,
+                          icon: iconItem.icon,
+                          iconBg: iconItem.bg,
+                          iconFg: iconItem.fg,
+                          isDone: task.isDone,
+                          isDue: task.isDue,
+                          commentCount: task.commentCount,
+                          onTap: () => widget.onOpenTaskDetails(task),
+                          onToggleDone: () => ref
+                              .read(plannerActionsProvider)
+                              .toggleTaskDone(task),
+                          onCommentTap: () => widget.onOpenComments?.call(task),
+                        );
+                      },
+                    ),
             ),
 
             // Bottom + Add Task Button
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               child: AppPrimaryButton(
                 label: '+ Add Task',
-                onPressed: widget.onAddTask,
+                onPressed: () => widget.onAddTask(selectedDate),
               ),
             ),
           ],

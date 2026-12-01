@@ -1,34 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
 import '../../core/constants/auto_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/icon_picker_dialog.dart';
 import '../../core/widgets/icon_tile.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
-class AddEditTaskScreen extends StatefulWidget {
+class AddEditTaskScreen extends ConsumerStatefulWidget {
   final TaskItem? initialTask;
+  final String? initialGoalId;
+  final DateTime? initialDate;
   final VoidCallback onBack;
-  final ValueChanged<TaskItem> onSave;
-  final ValueChanged<TaskItem>? onDelete;
 
   const AddEditTaskScreen({
     super.key,
     this.initialTask,
+    this.initialGoalId,
+    this.initialDate,
     required this.onBack,
-    required this.onSave,
-    this.onDelete,
   });
 
   @override
-  State<AddEditTaskScreen> createState() => _AddEditTaskScreenState();
+  ConsumerState<AddEditTaskScreen> createState() => _AddEditTaskScreenState();
 }
 
-class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
+class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
   late TextEditingController _titleController;
   late TextEditingController _descController;
   late String _selectedIconKey;
@@ -51,11 +54,15 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
     _selectedIconKey = task?.iconKey ?? 'book';
     _isManualIconSelected = task != null;
 
-    _selectedDate = DateTime.now();
-    _selectedTime = TimeOfDay.now().replacing(minute: 0);
+    _selectedDate = task != null
+        ? DateTimeUtils.parseStorageDate(task.date)
+        : (widget.initialDate ?? DateTime.now());
+    _selectedTime = task != null
+        ? DateTimeUtils.parseTimeOfDay(task.time)
+        : TimeOfDay.now().replacing(minute: 0);
     _reminderMinutes = task?.reminderMinutes ?? 5;
     _reminderEnabled = task != null ? task.reminderMinutes >= 0 : true;
-    _selectedGoalId = task?.goalId;
+    _selectedGoalId = task?.goalId ?? widget.initialGoalId;
 
     _titleController.addListener(_onTitleChanged);
   }
@@ -131,41 +138,84 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
     }
   }
 
-  void _handleSave() {
+  Future<void> _handleSave() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a task title.'),
-          backgroundColor: AppColors.dueRed,
-        ),
-      );
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 1),
+            content: Text('Please enter a task title.'),
+            backgroundColor: AppColors.dueRed,
+          ),
+        );
       return;
     }
 
-    final formattedTime = _selectedTime.format(context);
-    final formattedDate = DateFormat('d MMM yyyy').format(_selectedDate);
+    final activeUserId = ref.read(authProvider).activeUserId ?? 'savaira';
+    final goals = ref.read(goalsProvider(activeUserId)).valueOrNull ?? [];
+    String? goalTitle;
+    if (_selectedGoalId != null) {
+      for (final g in goals) {
+        if (g.id == _selectedGoalId) {
+          goalTitle = g.title;
+          break;
+        }
+      }
+    }
 
-    final updated = TaskItem(
-      id: widget.initialTask?.id ?? 'task_${DateTime.now().millisecondsSinceEpoch}',
+    final formattedTime = _selectedTime.format(context);
+    final storageDate = DateTimeUtils.toStorageDate(_selectedDate);
+    final now = DateTime.now();
+
+    final task = TaskItem(
+      id: widget.initialTask?.id ?? 'task_${now.millisecondsSinceEpoch}',
       title: title,
       description: _descController.text.trim(),
       time: formattedTime,
-      date: formattedDate,
+      date: storageDate,
       iconKey: _selectedIconKey,
       reminderMinutes: _reminderEnabled ? _reminderMinutes : 0,
       goalId: _selectedGoalId,
-      ownerUserId: 'savaira',
+      goalTitle: goalTitle,
       isDone: widget.initialTask?.isDone ?? false,
+      isDue: widget.initialTask?.isDue ?? false,
+      commentCount: widget.initialTask?.commentCount ?? 0,
+      ownerUserId: widget.initialTask?.ownerUserId ?? activeUserId,
+      createdAt: widget.initialTask?.createdAt ?? now,
+      updatedAt: now,
+      updatedBy: activeUserId,
+      version: (widget.initialTask?.version ?? 0) + 1,
     );
 
-    widget.onSave(updated);
+    await ref.read(plannerActionsProvider).saveTask(task);
+    if (!mounted) return;
+    widget.onBack();
+  }
+
+  Future<void> _handleDelete() async {
+    final task = widget.initialTask;
+    if (task == null) return;
+    await ref.read(plannerActionsProvider).deleteTask(task);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 1),
+          content: Text('Deleted "${task.title}"'),
+          backgroundColor: AppColors.textNavy,
+        ),
+      );
     widget.onBack();
   }
 
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.initialTask != null;
+    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final goals = ref.watch(goalsProvider(activeUserId)).valueOrNull ?? [];
 
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
@@ -199,7 +249,8 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
             const SizedBox(height: 16),
 
             // Short Description Input
-            const Text('Short Description (Optional)', style: AppTypography.caption),
+            const Text('Short Description (Optional)',
+                style: AppTypography.caption),
             const SizedBox(height: 6),
             TextField(
               controller: _descController,
@@ -218,7 +269,8 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                 const Text('Choose Icon', style: AppTypography.heading3),
                 if (!_isManualIconSelected)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: AppColors.doneGreenLight,
                       borderRadius: BorderRadius.circular(8),
@@ -236,7 +288,6 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
             ),
             const SizedBox(height: 10),
 
-            // 3 cols x 4 rows icon grid (11 primary + "..." picker)
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -269,7 +320,6 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                     ),
                   );
                 } else {
-                  // Last tile: "..." full icon picker
                   return GestureDetector(
                     onTap: () async {
                       final picked = await IconPickerDialog.show(
@@ -321,7 +371,7 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                         borderRadius: AppTheme.inputBorderRadius,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
+                            horizontal: 12,
                             vertical: 14,
                           ),
                           decoration: BoxDecoration(
@@ -333,16 +383,18 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                             children: [
                               const Icon(
                                 Icons.calendar_today_rounded,
-                                size: 16,
+                                size: 15,
                                 color: AppColors.primaryBlue,
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   DateFormat('d MMM yyyy').format(_selectedDate),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTypography.body.copyWith(
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ),
@@ -353,7 +405,7 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,7 +417,7 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                         borderRadius: AppTheme.inputBorderRadius,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
+                            horizontal: 12,
                             vertical: 14,
                           ),
                           decoration: BoxDecoration(
@@ -377,16 +429,18 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                             children: [
                               const Icon(
                                 Icons.access_time_rounded,
-                                size: 16,
+                                size: 15,
                                 color: AppColors.primaryBlue,
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   _selectedTime.format(context),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTypography.body.copyWith(
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ),
@@ -416,16 +470,21 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Row(
-                        children: [
-                          Icon(
-                            Icons.notifications_active_outlined,
-                            size: 18,
-                            color: AppColors.primaryBlue,
-                          ),
-                          SizedBox(width: 8),
-                          Text('Task Reminder', style: AppTypography.heading3),
-                        ],
+                      const Expanded(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.notifications_active_outlined,
+                              size: 18,
+                              color: AppColors.primaryBlue,
+                            ),
+                            SizedBox(width: 8),
+                            Flexible(
+                              child: Text('Task Reminder',
+                                  style: AppTypography.heading3),
+                            ),
+                          ],
+                        ),
                       ),
                       Switch.adaptive(
                         value: _reminderEnabled,
@@ -469,18 +528,25 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String?>(
-                  value: _selectedGoalId,
+                  value: goals.any((g) => g.id == _selectedGoalId)
+                      ? _selectedGoalId
+                      : null,
                   isExpanded: true,
-                  hint: const Text('None / Standalone Task', style: AppTypography.bodyMuted),
+                  hint: const Text('None / Standalone Task',
+                      style: AppTypography.bodyMuted),
                   items: [
                     const DropdownMenuItem<String?>(
                       value: null,
                       child: Text('None / Standalone Task'),
                     ),
-                    ...DummyData.initialGoals.map(
+                    ...goals.map(
                       (g) => DropdownMenuItem<String?>(
                         value: g.id,
-                        child: Text(g.title),
+                        child: Text(
+                          g.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],
@@ -502,14 +568,11 @@ class _AddEditTaskScreenState extends State<AddEditTaskScreen> {
               onPressed: _handleSave,
             ),
 
-            if (isEditing && widget.onDelete != null) ...[
+            if (isEditing) ...[
               const SizedBox(height: 12),
               AppDangerButton(
                 label: 'Delete Task',
-                onPressed: () {
-                  widget.onDelete!(widget.initialTask!);
-                  widget.onBack();
-                },
+                onPressed: _handleDelete,
               ),
             ],
 

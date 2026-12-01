@@ -17,36 +17,40 @@ class AppPrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.height = 52,
+    this.height = 50,
     this.isFullWidth = true,
     this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final buttonContent = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
-      children: [
-        if (isLoading) ...[
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+    final buttonContent = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLoading) ...[
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
             ),
+            const SizedBox(width: 8),
+          ] else if (icon != null) ...[
+            Icon(icon, color: Colors.white, size: 19),
+            const SizedBox(width: 7),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            style: AppTypography.buttonPrimary,
           ),
-          const SizedBox(width: 10),
-        ] else if (icon != null) ...[
-          Icon(icon, color: Colors.white, size: 20),
-          const SizedBox(width: 8),
         ],
-        Text(
-          label,
-          style: AppTypography.buttonPrimary,
-        ),
-      ],
+      ),
     );
 
     return Container(
@@ -63,8 +67,8 @@ class AppPrimaryButton extends StatelessWidget {
           onTap: isLoading ? null : onPressed,
           borderRadius: AppTheme.pillBorderRadius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: buttonContent,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(child: buttonContent),
           ),
         ),
       ),
@@ -86,7 +90,7 @@ class AppOutlineButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.height = 50,
+    this.height = 48,
     this.isFullWidth = true,
     this.color = AppColors.primaryBlue,
   });
@@ -101,21 +105,25 @@ class AppOutlineButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: color, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: AppTheme.pillBorderRadius),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, color: color, size: 18),
-              const SizedBox(width: 8),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: color, size: 17),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                style: AppTypography.buttonOutline.copyWith(color: color),
+              ),
             ],
-            Text(
-              label,
-              style: AppTypography.buttonOutline.copyWith(color: color),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -135,7 +143,7 @@ class AppDangerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon = Icons.delete_outline_rounded,
-    this.height = 50,
+    this.height = 48,
     this.isFullWidth = true,
   });
 
@@ -154,20 +162,26 @@ class AppDangerButton extends StatelessWidget {
           onTap: onPressed,
           borderRadius: AppTheme.pillBorderRadius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                Icon(icon, color: AppColors.dueRed, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: AppTypography.buttonPrimary.copyWith(
-                    color: AppColors.dueRedDark,
-                  ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: AppColors.dueRed, size: 17),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: AppTypography.buttonPrimary.copyWith(
+                        color: AppColors.dueRedDark,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

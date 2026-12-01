@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/icon_tile.dart';
 import '../../core/widgets/progress_bar.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/goal_model.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
-class GoalDetailsScreen extends StatefulWidget {
+class GoalDetailsScreen extends ConsumerStatefulWidget {
   final GoalItem goal;
   final VoidCallback onBack;
   final ValueChanged<GoalItem> onEditGoal;
-  final ValueChanged<GoalItem> onDeleteGoal;
   final VoidCallback onAddTaskForGoal;
   final ValueChanged<TaskItem> onOpenTaskDetails;
 
@@ -21,95 +25,54 @@ class GoalDetailsScreen extends StatefulWidget {
     required this.goal,
     required this.onBack,
     required this.onEditGoal,
-    required this.onDeleteGoal,
     required this.onAddTaskForGoal,
     required this.onOpenTaskDetails,
   });
 
   @override
-  State<GoalDetailsScreen> createState() => _GoalDetailsScreenState();
+  ConsumerState<GoalDetailsScreen> createState() => _GoalDetailsScreenState();
 }
 
-class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
-  late String _targetDate;
-  late List<TaskItem> _goalTasks;
-
-  @override
-  void initState() {
-    super.initState();
-    _targetDate = widget.goal.targetDate;
-    // Filter tasks belonging to this goal
-    _goalTasks = DummyData.initialTodayTasks
-        .where((t) => t.goalId == widget.goal.id)
-        .toList();
-    if (_goalTasks.isEmpty) {
-      _goalTasks = [
-        TaskItem(
-          id: 'gt_1',
-          title: '${widget.goal.title} Chapter 1',
-          description: 'Read and take structured summary notes',
-          time: '10:00 AM',
-          date: '23 Nov 2026',
-          iconKey: widget.goal.iconKey,
-          isDone: true,
-          goalId: widget.goal.id,
-          goalTitle: widget.goal.title,
-          ownerUserId: 'savaira',
-        ),
-        TaskItem(
-          id: 'gt_2',
-          title: '${widget.goal.title} Practice Session',
-          description: 'Complete hands-on exercise and verify output',
-          time: '02:30 PM',
-          date: '23 Nov 2026',
-          iconKey: widget.goal.iconKey,
-          isDone: false,
-          isDue: true,
-          goalId: widget.goal.id,
-          goalTitle: widget.goal.title,
-          ownerUserId: 'savaira',
-        ),
-      ];
-    }
-  }
-
-  void _toggleTask(int index) {
-    setState(() {
-      final task = _goalTasks[index];
-      _goalTasks[index] = task.copyWith(isDone: !task.isDone);
-    });
-  }
-
-  Future<void> _changeTargetDate() async {
+class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
+  Future<void> _changeTargetDate(GoalItem currentGoal) async {
+    final initial = DateTimeUtils.parseStorageDate(currentGoal.targetDate);
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
+      initialDate: initial,
       firstDate: DateTime(2025),
       lastDate: DateTime(2030),
     );
     if (picked != null) {
-      setState(() {
-        _targetDate = '${picked.day} ${_monthName(picked.month)} ${picked.year}';
-      });
+      final storageDate = DateTimeUtils.toStorageDate(picked);
+      await ref
+          .read(plannerActionsProvider)
+          .saveGoal(currentGoal.copyWith(targetDate: storageDate));
     }
   }
 
-  String _monthName(int month) {
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return months[month - 1];
+  Future<void> _deleteGoalNow(GoalItem goal) async {
+    await ref.read(plannerActionsProvider).deleteGoal(goal);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 1),
+        content: Text('Deleted "${goal.title}"'),
+        backgroundColor: AppColors.textNavy,
+      ),
+    );
+    widget.onBack();
   }
 
-  void _confirmDelete() {
+  void _confirmDelete(GoalItem currentGoal) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: AppTheme.cardBorderRadius),
         title: const Text('Delete Goal', style: AppTypography.heading3),
         content: Text(
-          'Are you sure you want to delete "${widget.goal.title}"? Associated tasks will be kept.',
+          'Are you sure you want to delete "${currentGoal.title}"? Associated tasks will be kept.',
           style: AppTypography.body,
         ),
         actions: [
@@ -121,8 +84,7 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.dueRed),
             onPressed: () {
               Navigator.pop(ctx);
-              widget.onDeleteGoal(widget.goal);
-              widget.onBack();
+              _deleteGoalNow(currentGoal);
             },
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
@@ -133,9 +95,21 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final iconItem = AppIcons.getByKey(widget.goal.iconKey);
-    final completedCount = _goalTasks.where((t) => t.isDone).length;
-    final totalCount = _goalTasks.length;
+    final goalsAsync = ref.watch(goalsProvider(widget.goal.ownerUserId));
+    final currentGoal = goalsAsync.valueOrNull?.firstWhere(
+          (g) => g.id == widget.goal.id,
+          orElse: () => widget.goal,
+        ) ??
+        widget.goal;
+
+    final tasksAsync = ref.watch(tasksProvider(currentGoal.ownerUserId));
+    final goalTasks = (tasksAsync.valueOrNull ?? [])
+        .where((t) => t.goalId == currentGoal.id)
+        .toList();
+
+    final iconItem = AppIcons.getByKey(currentGoal.iconKey);
+    final completedCount = goalTasks.where((t) => t.isDone).length;
+    final totalCount = goalTasks.length;
     final progress = totalCount > 0 ? (completedCount / totalCount) : 0.0;
     final percentage = (progress * 100).toInt();
 
@@ -150,14 +124,15 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             onSelected: (val) {
               if (val == 'edit') {
-                widget.onEditGoal(widget.goal);
+                widget.onEditGoal(currentGoal);
               } else if (val == 'change_date') {
-                _changeTargetDate();
+                _changeTargetDate(currentGoal);
               } else if (val == 'delete') {
-                _confirmDelete();
+                _confirmDelete(currentGoal);
               }
             },
             itemBuilder: (context) => [
@@ -165,7 +140,8 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 value: 'edit',
                 child: Row(
                   children: [
-                    Icon(Icons.edit_outlined, size: 18, color: AppColors.primaryBlue),
+                    Icon(Icons.edit_outlined,
+                        size: 18, color: AppColors.primaryBlue),
                     SizedBox(width: 8),
                     Text('Edit Goal'),
                   ],
@@ -175,7 +151,8 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 value: 'change_date',
                 child: Row(
                   children: [
-                    Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.primaryBlue),
+                    Icon(Icons.calendar_today_rounded,
+                        size: 18, color: AppColors.primaryBlue),
                     SizedBox(width: 8),
                     Text('Change Target Date'),
                   ],
@@ -185,9 +162,11 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.dueRed),
+                    Icon(Icons.delete_outline_rounded,
+                        size: 18, color: AppColors.dueRed),
                     SizedBox(width: 8),
-                    Text('Delete Goal', style: TextStyle(color: AppColors.dueRed)),
+                    Text('Delete Goal',
+                        style: TextStyle(color: AppColors.dueRed)),
                   ],
                 ),
               ),
@@ -198,11 +177,11 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
       body: SafeArea(
         child: ListView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           children: [
             // Header Card
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: AppColors.cardWhite,
                 borderRadius: AppTheme.cardBorderRadius,
@@ -214,26 +193,31 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                     icon: iconItem.icon,
                     backgroundColor: iconItem.bg,
                     iconColor: iconItem.fg,
-                    size: 60,
-                    iconSize: 28,
+                    size: 58,
+                    iconSize: 26,
                     isCircle: true,
                   ),
                   const SizedBox(height: 12),
-                  Text(widget.goal.title, style: AppTypography.heading2),
-                  if (widget.goal.description.isNotEmpty) ...[
+                  Text(
+                    currentGoal.title,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.heading2,
+                  ),
+                  if (currentGoal.description.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      widget.goal.description,
+                      currentGoal.description,
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMuted,
                     ),
                   ],
                   const SizedBox(height: 12),
                   InkWell(
-                    onTap: _changeTargetDate,
+                    onTap: () => _changeTargetDate(currentGoal),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(10),
@@ -247,11 +231,15 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                             color: AppColors.primaryBlue,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'Target Date: $_targetDate',
-                            style: AppTypography.caption.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textNavy,
+                          Flexible(
+                            child: Text(
+                              'Target Date: ${DateTimeUtils.formatDisplayDate(currentGoal.targetDate)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.caption.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textNavy,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -294,7 +282,7 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
 
             // Tasks Strip Header
             Container(
@@ -304,13 +292,21 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Tasks for this Goal', style: AppTypography.heading3),
+                  const Expanded(
+                    child: Text(
+                      'Tasks for this Goal',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.heading3,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: widget.onAddTaskForGoal,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppColors.primaryBlue,
                         borderRadius: BorderRadius.circular(8),
@@ -338,113 +334,122 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
 
             const SizedBox(height: 12),
 
-            // Goal Tasks List
-            ..._goalTasks.asMap().entries.map((entry) {
-              final idx = entry.key;
-              final task = entry.value;
-              final tIcon = AppIcons.getByKey(task.iconKey);
+            if (goalTasks.isEmpty)
+              const EmptyStateWidget(
+                title: 'No tasks assigned yet',
+                message: 'Tap "+ Add Task" below to link a task to this goal.',
+              )
+            else
+              ...goalTasks.map((task) {
+                final tIcon = AppIcons.getByKey(task.iconKey);
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.cardWhite,
-                  borderRadius: AppTheme.cardBorderRadius,
-                  boxShadow: AppTheme.cardShadow,
-                ),
-                child: Row(
-                  children: [
-                    // Status Check Circle
-                    GestureDetector(
-                      onTap: () => _toggleTask(idx),
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: task.isDone
-                              ? AppColors.doneGreen
-                              : Colors.transparent,
-                          border: Border.all(
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardWhite,
+                    borderRadius: AppTheme.cardBorderRadius,
+                    boxShadow: AppTheme.cardShadow,
+                  ),
+                  child: Row(
+                    children: [
+                      // Status Check Circle
+                      GestureDetector(
+                        onTap: () => ref
+                            .read(plannerActionsProvider)
+                            .toggleTaskDone(task),
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             color: task.isDone
                                 ? AppColors.doneGreen
-                                : AppColors.circleOutline,
-                            width: 2,
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: task.isDone
+                                  ? AppColors.doneGreen
+                                  : AppColors.circleOutline,
+                              width: 2,
+                            ),
+                          ),
+                          child: task.isDone
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 15,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      IconTile(
+                        icon: tIcon.icon,
+                        backgroundColor: tIcon.bg,
+                        iconColor: tIcon.fg,
+                        size: 36,
+                        iconSize: 17,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => widget.onOpenTaskDetails(task),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                task.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.heading3.copyWith(
+                                  fontSize: 13.5,
+                                  decoration: task.isDone
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                              Text(
+                                task.time,
+                                style: AppTypography.caption.copyWith(
+                                  color: AppColors.primaryBlue,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        child: task.isDone
-                            ? const Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              )
-                            : null,
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    IconTile(
-                      icon: tIcon.icon,
-                      backgroundColor: tIcon.bg,
-                      iconColor: tIcon.fg,
-                      size: 38,
-                      iconSize: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => widget.onOpenTaskDetails(task),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              task.title,
-                              style: AppTypography.heading3.copyWith(
-                                fontSize: 14,
-                                decoration:
-                                    task.isDone ? TextDecoration.lineThrough : null,
-                              ),
-                            ),
-                            Text(
-                              task.time,
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.primaryBlue,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
                         ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: task.isDone
-                            ? AppColors.doneGreenLight
-                            : AppColors.dueRedLight,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        task.isDone ? 'Done' : 'Due',
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                        decoration: BoxDecoration(
                           color: task.isDone
-                              ? AppColors.doneGreenDark
-                              : AppColors.dueRedDark,
+                              ? AppColors.doneGreenLight
+                              : AppColors.dueRedLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          task.isDone ? 'Done' : 'Due',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: task.isDone
+                                ? AppColors.doneGreenDark
+                                : AppColors.dueRedDark,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                    ],
+                  ),
+                );
+              }),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
 
-            // Bottom Buttons: Add Task, Edit Goal, Delete Goal
+            // Bottom Buttons: Add Task, Edit Goal, Delete Goal (overflow-free!)
             AppPrimaryButton(
               label: '+ Add Task',
               onPressed: widget.onAddTaskForGoal,
@@ -456,14 +461,14 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                   child: AppOutlineButton(
                     label: 'Edit Goal',
                     icon: Icons.edit_outlined,
-                    onPressed: () => widget.onEditGoal(widget.goal),
+                    onPressed: () => widget.onEditGoal(currentGoal),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: AppDangerButton(
                     label: 'Delete Goal',
-                    onPressed: _confirmDelete,
+                    onPressed: () => _confirmDelete(currentGoal),
                   ),
                 ),
               ],

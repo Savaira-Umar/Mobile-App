@@ -6,10 +6,8 @@ import 'icon_tile.dart';
 
 enum PrayerStatus { none, completed, missed }
 
-/// Prayer card for S8 Namaz screen:
-/// - Sky icon (sunrise, sun, afternoon, sunset, moon)
-/// - Prayer Name & Editable Time badge
-/// - Green tick & Red cross toggle buttons
+/// Responsive Prayer card for S8 Namaz screen and User 2 view:
+/// Fits cleanly on narrow Android screens (320-360dp with sidebar) without overflow.
 class PrayerCard extends StatelessWidget {
   final String name;
   final String time;
@@ -20,6 +18,7 @@ class PrayerCard extends StatelessWidget {
   final VoidCallback? onTickTap;
   final VoidCallback? onCrossTap;
   final VoidCallback? onTimeTap;
+  final bool showEditIcon;
 
   const PrayerCard({
     super.key,
@@ -32,13 +31,14 @@ class PrayerCard extends StatelessWidget {
     this.onTickTap,
     this.onCrossTap,
     this.onTimeTap,
+    this.showEditIcon = true,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         color: AppColors.cardWhite,
         borderRadius: AppTheme.cardBorderRadius,
@@ -59,12 +59,12 @@ class PrayerCard extends StatelessWidget {
             icon: skyIcon,
             backgroundColor: iconBg,
             iconColor: iconFg,
-            size: 44,
-            iconSize: 22,
+            size: 40,
+            iconSize: 20,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
-          // Name and Time
+          // Name and Time (flexible to prevent overflow on narrow devices)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,33 +72,43 @@ class PrayerCard extends StatelessWidget {
               children: [
                 Text(
                   name,
-                  style: AppTypography.heading3.copyWith(fontSize: 16),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.heading3.copyWith(fontSize: 15),
                 ),
                 const SizedBox(height: 3),
                 GestureDetector(
                   onTap: onTimeTap,
+                  behavior: HitTestBehavior.opaque,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
                         Icons.access_time_rounded,
-                        size: 13,
+                        size: 12,
                         color: AppColors.primaryBlue,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        time,
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.primaryBlue,
-                          fontWeight: FontWeight.w700,
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          time,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.primaryBlue,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 3),
-                      const Icon(
-                        Icons.edit_outlined,
-                        size: 11,
-                        color: AppColors.textLight,
-                      ),
+                      if (showEditIcon && onTimeTap != null) ...[
+                        const SizedBox(width: 3),
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 11,
+                          color: AppColors.textLight,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -106,14 +116,16 @@ class PrayerCard extends StatelessWidget {
             ),
           ),
 
+          const SizedBox(width: 6),
+
           // Tick Button (Green)
           GestureDetector(
             onTap: onTickTap,
             behavior: HitTestBehavior.opaque,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: status == PrayerStatus.completed
@@ -128,7 +140,7 @@ class PrayerCard extends StatelessWidget {
               ),
               child: Icon(
                 Icons.check_rounded,
-                size: 20,
+                size: 18,
                 color: status == PrayerStatus.completed
                     ? Colors.white
                     : AppColors.doneGreen.withValues(alpha: 0.4),
@@ -136,7 +148,7 @@ class PrayerCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 7),
 
           // Cross Button (Red)
           GestureDetector(
@@ -144,8 +156,8 @@ class PrayerCard extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: status == PrayerStatus.missed
@@ -160,7 +172,7 @@ class PrayerCard extends StatelessWidget {
               ),
               child: Icon(
                 Icons.close_rounded,
-                size: 20,
+                size: 18,
                 color: status == PrayerStatus.missed
                     ? Colors.white
                     : AppColors.dueRed.withValues(alpha: 0.4),

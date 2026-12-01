@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
@@ -6,14 +8,17 @@ import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/progress_bar.dart';
 import '../../core/widgets/progress_ring.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/task_card.dart';
-import '../../domain/models/dummy_data.dart';
+import '../../domain/models/task_model.dart';
+import '../../providers/app_providers.dart';
 
-class TodayScreen extends StatefulWidget {
+class TodayScreen extends ConsumerWidget {
   final VoidCallback onOpenNotifications;
   final VoidCallback onOpenProfile;
   final VoidCallback onViewAllTasks;
@@ -35,26 +40,6 @@ class TodayScreen extends StatefulWidget {
     this.onOpenComments,
   });
 
-  @override
-  State<TodayScreen> createState() => _TodayScreenState();
-}
-
-class _TodayScreenState extends State<TodayScreen> {
-  late List<TaskItem> _tasks;
-
-  @override
-  void initState() {
-    super.initState();
-    _tasks = List.from(DummyData.initialTodayTasks);
-  }
-
-  void _toggleTask(int index) {
-    setState(() {
-      final task = _tasks[index];
-      _tasks[index] = task.copyWith(isDone: !task.isDone);
-    });
-  }
-
   String _getGreeting() {
     final hour = DateTime.now().hour;
     if (hour >= 4 && hour < 12) return 'Good Morning!';
@@ -69,19 +54,33 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    final activeUserId = auth.activeUserId ?? 'savaira';
+    final profileAsync = ref.watch(profileProvider(activeUserId));
+    final tasksAsync = ref.watch(tasksProvider(activeUserId));
+
+    final profile = profileAsync.valueOrNull;
+    final displayName = profile?.displayName ?? auth.displayName;
+    final avatarPath = profile?.avatarPath;
+    final initialLetter =
+        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
+
     final now = DateTime.now();
+    final todayKey = DateTimeUtils.toStorageDate(now);
     final dateStr = DateFormat('d MMM yyyy').format(now);
     final weekdayStr = DateFormat('EEE').format(now);
 
-    final completedCount = _tasks.where((t) => t.isDone).length;
-    final totalCount = _tasks.length;
+    final allTasks = tasksAsync.valueOrNull ?? [];
+    final todayTasks = allTasks.where((t) => t.date == todayKey).toList();
+    final completedCount = todayTasks.where((t) => t.isDone).length;
+    final totalCount = todayTasks.length;
     final progress = totalCount > 0 ? (completedCount / totalCount) : 0.0;
 
     return SafeArea(
       child: ListView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
           // Top Bar: Avatar (left), Date + Bell (right)
           Row(
@@ -89,7 +88,7 @@ class _TodayScreenState extends State<TodayScreen> {
             children: [
               // Avatar
               GestureDetector(
-                onTap: widget.onOpenProfile,
+                onTap: onOpenProfile,
                 child: Container(
                   width: 40,
                   height: 40,
@@ -100,142 +99,158 @@ class _TodayScreenState extends State<TodayScreen> {
                       color: AppColors.primaryBlue,
                       width: 1.5,
                     ),
+                    image: avatarPath != null && File(avatarPath).existsSync()
+                        ? DecorationImage(
+                            image: FileImage(File(avatarPath)),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
                   ),
-                  child: const Center(
-                    child: Text(
-                      'S',
-                      style: TextStyle(
-                        fontFamily: AppTypography.fontUi,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryBlue,
-                      ),
-                    ),
-                  ),
+                  child: avatarPath != null && File(avatarPath).existsSync()
+                      ? null
+                      : Center(
+                          child: Text(
+                            initialLetter,
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontUi,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                        ),
                 ),
               ),
 
               // Date Pill & Bell Icon
-              Row(
-                children: [
-                  GestureDetector(
-                    onTap: widget.onOpenWeeklyPlan,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardWhite,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.borderSubtle.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.calendar_month_rounded,
-                            size: 15,
-                            color: AppColors.primaryBlue,
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: GestureDetector(
+                        onTap: onOpenWeeklyPlan,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          const SizedBox(width: 5),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          decoration: BoxDecoration(
+                            color: AppColors.cardWhite,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color:
+                                  AppColors.borderSubtle.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                dateStr,
-                                style: AppTypography.caption.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textNavy,
-                                  fontSize: 11,
-                                ),
+                              const Icon(
+                                Icons.calendar_month_rounded,
+                                size: 15,
+                                color: AppColors.primaryBlue,
                               ),
-                              Text(
-                                weekdayStr,
-                                style: AppTypography.caption.copyWith(
-                                  fontSize: 10,
-                                  color: AppColors.textMuted,
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      dateStr,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.caption.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textNavy,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    Text(
+                                      weekdayStr,
+                                      style: AppTypography.caption.copyWith(
+                                        fontSize: 10,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: widget.onOpenNotifications,
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardWhite,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.borderSubtle.withValues(alpha: 0.6),
                         ),
                       ),
-                      child: const Icon(
-                        Icons.notifications_none_rounded,
-                        size: 18,
-                        color: AppColors.textNavy,
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: onOpenNotifications,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.cardWhite,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.borderSubtle.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.notifications_none_rounded,
+                          size: 18,
+                          color: AppColors.textNavy,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // Greeting Row with Sun/Moon Illustration
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _getGreeting(),
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$displayName 😊',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.heading1,
+                    ),
+                  ],
+                ),
+              ),
+              Opacity(
+                opacity: 0.9,
+                child: SvgPicture.asset(
+                  _isNightTime() ? AssetPaths.moonCloud : AssetPaths.sunCloud,
+                  width: 68,
+                  height: 54,
+                ),
               ),
             ],
           ),
 
           const SizedBox(height: 18),
 
-          // Greeting Row with Sun/Moon Illustration
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _getGreeting(),
-                    style: AppTypography.caption.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Savaira 😊',
-                    style: AppTypography.heading1,
-                  ),
-                ],
-              ),
-              Positioned(
-                top: -8,
-                right: 0,
-                child: Opacity(
-                  opacity: 0.9,
-                  child: SvgPicture.asset(
-                    _isNightTime()
-                        ? AssetPaths.moonCloud
-                        : AssetPaths.sunCloud,
-                    width: 76,
-                    height: 60,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Progress Card: Circular ring "3/5", title & bar
+          // Progress Card
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.cardWhite,
               borderRadius: AppTheme.cardBorderRadius,
@@ -249,11 +264,11 @@ class _TodayScreenState extends State<TodayScreen> {
                 ProgressRing(
                   completed: completedCount,
                   total: totalCount,
-                  size: 74,
+                  size: 68,
                   strokeWidth: 6.5,
                   progressColor: AppColors.primaryBlue,
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,44 +296,52 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
 
           // Today's Tasks Section Header
           SectionHeader(
             title: "Today's Tasks",
             actionLabel: 'View All',
-            onActionTap: widget.onViewAllTasks,
+            onActionTap: onViewAllTasks,
           ),
 
           const SizedBox(height: 8),
 
-          // Task Cards List (Sorted by time)
-          ..._tasks.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final task = entry.value;
-            final iconItem = AppIcons.getByKey(task.iconKey);
-
-            return TaskCard(
-              title: task.title,
-              description: task.description,
-              time: task.time,
-              icon: iconItem.icon,
-              iconBg: iconItem.bg,
-              iconFg: iconItem.fg,
-              isDone: task.isDone,
-              isDue: task.isDue,
-              commentCount: task.commentCount,
-              onTap: () => widget.onOpenTaskDetails(task),
-              onToggleDone: () => _toggleTask(idx),
-              onCommentTap: () => widget.onOpenComments?.call(task),
-            );
-          }),
+          if (tasksAsync.isLoading && todayTasks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (todayTasks.isEmpty)
+            const EmptyStateWidget(
+              title: 'No tasks for today',
+              message: 'Tap "+ Add Task" below to plan your day.',
+            )
+          else
+            ...todayTasks.map((task) {
+              final iconItem = AppIcons.getByKey(task.iconKey);
+              return TaskCard(
+                title: task.title,
+                description: task.description,
+                time: task.time,
+                icon: iconItem.icon,
+                iconBg: iconItem.bg,
+                iconFg: iconItem.fg,
+                isDone: task.isDone,
+                isDue: task.isDue,
+                commentCount: task.commentCount,
+                onTap: () => onOpenTaskDetails(task),
+                onToggleDone: () =>
+                    ref.read(plannerActionsProvider).toggleTaskDone(task),
+                onCommentTap: () => onOpenComments?.call(task),
+              );
+            }),
 
           const SizedBox(height: 14),
 
           // Night Review Card Button
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: AppColors.primaryBlueLight.withValues(alpha: 0.6),
               borderRadius: BorderRadius.circular(18),
@@ -329,7 +352,7 @@ class _TodayScreenState extends State<TodayScreen> {
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: widget.onOpenNightReview,
+                onTap: onOpenNightReview,
                 borderRadius: BorderRadius.circular(18),
                 child: Row(
                   children: [
@@ -379,12 +402,12 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
           // Big Blue Pill Button: + Add Task
           AppPrimaryButton(
             label: '+ Add Task',
-            onPressed: widget.onAddTask,
+            onPressed: onAddTask,
           ),
 
           const SizedBox(height: 24),

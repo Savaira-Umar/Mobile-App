@@ -1,10 +1,14 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../providers/app_providers.dart';
 
-class ProfileSettingsScreen extends StatefulWidget {
+class ProfileSettingsScreen extends ConsumerStatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onOpenNotificationSettings;
   final VoidCallback onLogout;
@@ -17,17 +21,55 @@ class ProfileSettingsScreen extends StatefulWidget {
   });
 
   @override
-  State<ProfileSettingsScreen> createState() => _ProfileSettingsScreenState();
+  ConsumerState<ProfileSettingsScreen> createState() =>
+      _ProfileSettingsScreenState();
 }
 
-class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
-  final _nameController = TextEditingController(text: 'Savaira');
+class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
+  final _nameController = TextEditingController();
   bool _isEditingName = false;
+  bool _initializedName = false;
 
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickAvatar(String userId) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 70,
+      );
+      if (picked != null) {
+        await ref.read(plannerActionsProvider).saveAvatar(userId, picked.path);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            const SnackBar(
+              duration: Duration(seconds: 1),
+              content: Text('Profile photo updated!'),
+              backgroundColor: AppColors.doneGreen,
+            ),
+          );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 1),
+            content: Text('Could not access photo gallery.'),
+            backgroundColor: AppColors.dueRed,
+          ),
+        );
+    }
   }
 
   void _showUpdateDialog() {
@@ -46,7 +88,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('You are running the latest version:', style: AppTypography.bodyMuted),
+            Text('You are running:', style: AppTypography.bodyMuted),
             SizedBox(height: 6),
             Text('Savaira v1.0.0 (Build 1)', style: AppTypography.heading3),
             SizedBox(height: 12),
@@ -63,32 +105,38 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  void _showBackupDialog() {
+  Future<void> _showBackupDialog() async {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: AppTheme.cardBorderRadius),
-        title: const Text('Backup & Restore', style: AppTypography.heading3),
+        title: const Text('Backup Data', style: AppTypography.heading3),
         content: const Text(
-          'Export your tasks, goals, and reflections as a local JSON backup, or import a previous backup.',
+          'Export your tasks, goals, prayers, and reflections as a local JSON backup file.',
           style: AppTypography.body,
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Backup exported successfully to Documents/savaira_backup.json'),
-                  backgroundColor: AppColors.primaryBlue,
-                ),
-              );
-            },
-            child: const Text('Export JSON'),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Done'),
+            onPressed: () async {
+              final path =
+                  await ref.read(plannerActionsProvider).exportBackupJson();
+              if (!mounted || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context)
+                ..clearSnackBars()
+                ..showSnackBar(
+                  SnackBar(
+                    duration: const Duration(seconds: 2),
+                    content: Text('Backup saved to $path'),
+                    backgroundColor: AppColors.primaryBlue,
+                  ),
+                );
+            },
+            child: const Text('Export JSON'),
           ),
         ],
       ),
@@ -97,6 +145,22 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final userId = auth.activeUserId ?? 'savaira';
+    final profileAsync = ref.watch(profileProvider(userId));
+    final profile = profileAsync.valueOrNull;
+
+    final displayName = profile?.displayName ?? auth.displayName;
+    final email = profile?.email ?? '$userId@savaira.app';
+    final avatarPath = profile?.avatarPath;
+    final initialLetter =
+        displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
+
+    if (!_initializedName && profile != null) {
+      _initializedName = true;
+      _nameController.text = profile.displayName;
+    }
+
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
       appBar: AppBar(
@@ -109,11 +173,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       body: SafeArea(
         child: ListView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           children: [
             // Profile Card: Avatar + Editable Name
             Container(
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: AppColors.cardWhite,
                 borderRadius: AppTheme.cardBorderRadius,
@@ -124,49 +188,62 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               ),
               child: Column(
                 children: [
-                  Stack(
-                    children: [
-                      Container(
-                        width: 86,
-                        height: 86,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryBlueLight,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.primaryBlue,
-                            width: 2.5,
-                          ),
-                        ),
-                        child: const Center(
-                          child: Text(
-                            'S',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontUi,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w800,
+                  GestureDetector(
+                    onTap: () => _pickAvatar(userId),
+                    child: Stack(
+                      children: [
+                        Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBlueLight,
+                            shape: BoxShape.circle,
+                            border: Border.all(
                               color: AppColors.primaryBlue,
+                              width: 2.5,
+                            ),
+                            image: avatarPath != null &&
+                                    File(avatarPath).existsSync()
+                                ? DecorationImage(
+                                    image: FileImage(File(avatarPath)),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: avatarPath != null &&
+                                  File(avatarPath).existsSync()
+                              ? null
+                              : Center(
+                                  child: Text(
+                                    initialLetter,
+                                    style: const TextStyle(
+                                      fontFamily: AppTypography.fontUi,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.primaryBlue,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryBlue,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              size: 15,
+                              color: Colors.white,
                             ),
                           ),
                         ),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primaryBlue,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_rounded,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
 
@@ -187,11 +264,20 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.check_rounded, color: AppColors.doneGreen),
-                          onPressed: () {
-                            setState(() {
-                              _isEditingName = false;
-                            });
+                          icon: const Icon(Icons.check_rounded,
+                              color: AppColors.doneGreen),
+                          onPressed: () async {
+                            final newName = _nameController.text.trim();
+                            if (newName.isNotEmpty) {
+                              await ref
+                                  .read(plannerActionsProvider)
+                                  .saveDisplayName(userId, newName);
+                            }
+                            if (mounted) {
+                              setState(() {
+                                _isEditingName = false;
+                              });
+                            }
                           },
                         ),
                       ],
@@ -199,6 +285,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   else
                     GestureDetector(
                       onTap: () {
+                        _nameController.text = displayName;
                         setState(() {
                           _isEditingName = true;
                         });
@@ -206,7 +293,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(_nameController.text, style: AppTypography.heading2),
+                          Flexible(
+                            child: Text(
+                              displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.heading2,
+                            ),
+                          ),
                           const SizedBox(width: 6),
                           const Icon(
                             Icons.edit_outlined,
@@ -219,8 +313,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
                   const SizedBox(height: 4),
                   Text(
-                    'savaira@savaira.app',
-                    style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                    email,
+                    style: AppTypography.caption
+                        .copyWith(color: AppColors.textMuted),
                   ),
                 ],
               ),
@@ -243,28 +338,34 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     subtitle: 'Sounds, vibration, reminder times',
                     onTap: widget.onOpenNotificationSettings,
                   ),
-                  const Divider(height: 1, indent: 56, color: AppColors.divider),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.divider),
                   _buildSettingTile(
                     icon: Icons.sync_rounded,
                     title: 'Sync Status',
-                    subtitle: 'Local mode active • Ready for Firebase in Phase 4',
+                    subtitle: 'Offline JSON storage active',
                     onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Offline storage active. Ready for Firebase sync.'),
-                          backgroundColor: AppColors.primaryBlue,
-                        ),
-                      );
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(
+                            duration: Duration(seconds: 1),
+                            content: Text('Offline local JSON storage active.'),
+                            backgroundColor: AppColors.primaryBlue,
+                          ),
+                        );
                     },
                   ),
-                  const Divider(height: 1, indent: 56, color: AppColors.divider),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.divider),
                   _buildSettingTile(
                     icon: Icons.import_export_rounded,
-                    title: 'Export / Import Backup',
+                    title: 'Export Backup',
                     subtitle: 'Save JSON data to device',
                     onTap: _showBackupDialog,
                   ),
-                  const Divider(height: 1, indent: 56, color: AppColors.divider),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.divider),
                   _buildSettingTile(
                     icon: Icons.system_update_rounded,
                     title: 'Check for Updates',
@@ -277,7 +378,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
             const SizedBox(height: 24),
 
-            // Logout Button
+            // Working Logout Button
             AppDangerButton(
               label: 'Logout',
               icon: Icons.logout_rounded,
@@ -299,7 +400,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }) {
     return ListTile(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: Container(
         width: 38,
         height: 38,

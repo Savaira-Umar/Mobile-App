@@ -1,20 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" fill="none">
-  <!-- Soft mosque illustration with dome, minarets, crescent and subtle leaves -->
-  <!-- Base arch and walls -->
-  <rect x="25" y="55" width="70" height="40" rx="4" fill="#EBF2FF"/>
-  <!-- Central Arch door -->
-  <path d="M48 95 V 72 C 48 66 72 66 72 72 V 95 Z" fill="#3B6FE0" opacity="0.15"/>
+  <!-- Clean symmetrical mosque dome and twin minarets -->
+  <!-- Base building -->
+  <rect x="26" y="54" width="68" height="38" rx="6" fill="#DCE8FD"/>
+  <rect x="30" y="58" width="60" height="34" rx="4" fill="#EEF4FF"/>
+  <!-- Central Arch Door -->
+  <path d="M49 92 V 72 C 49 65, 71 65, 71 72 V 92 Z" fill="#3B6FE0" opacity="0.22"/>
+  <path d="M53 92 V 74 C 53 69, 67 69, 67 74 V 92 Z" fill="#3B6FE0" opacity="0.45"/>
+  <!-- Side Arch Windows -->
+  <path d="M35 80 V 72 C 35 69, 43 69, 43 72 V 80 Z" fill="#3B6FE0" opacity="0.25"/>
+  <path d="M77 80 V 72 C 77 69, 85 69, 85 72 V 80 Z" fill="#3B6FE0" opacity="0.25"/>
   <!-- Central Dome -->
-  <path d="M35 55 C 35 32, 60 22, 60 16 C 60 22, 85 32, 85 55 Z" fill="#4B86F2" opacity="0.85"/>
-  <!-- Crescent finial on dome -->
-  <path d="M60 8 C 58 8, 56 10, 56 13 C 56 15, 58 17, 60 17 C 58 17, 57 15, 57 13 C 57 11, 58 9, 60 8 Z" fill="#FFC93C" stroke="#FFC93C" stroke-width="0.8"/>
-  <line x1="60" y1="14" x2="60" y2="17" stroke="#FFC93C" stroke-width="1.5"/>
+  <path d="M34 54 C 34 33, 52 24, 60 20 C 68 24, 86 33, 86 54 Z" fill="#3B6FE0"/>
+  <path d="M43 54 C 43 37, 54 29, 60 24 C 55 31, 51 41, 51 54 Z" fill="#6395F2" opacity="0.45"/>
+  <!-- Finial & Crescent -->
+  <line x1="60" y1="14" x2="60" y2="21" stroke="#F4B400" stroke-width="2" stroke-linecap="round"/>
+  <path d="M62 6.5 C 58.8 6.5, 56.5 9, 56.5 11.8 C 56.5 14.6, 58.8 17, 62 17 C 59.8 16.2, 58.8 14.2, 58.8 11.8 C 58.8 9.4, 59.8 7.4, 62 6.5 Z" fill="#F4B400"/>
   <!-- Left Minaret -->
-  <rect x="18" y="32" width="8" height="63" rx="2" fill="#DCE8FD"/>
-  <path d="M16 32 C 16 24 22 18 22 18 C 22 18 28 24 28 32 Z" fill="#4B86F2" opacity="0.7"/>
+  <rect x="16" y="34" width="10" height="58" rx="3" fill="#DCE8FD"/>
+  <rect x="14" y="34" width="14" height="4" rx="2" fill="#3B6FE0" opacity="0.8"/>
+  <path d="M16 34 C 16 26, 21 20, 21 20 C 21 20, 26 26, 26 34 Z" fill="#3B6FE0"/>
   <!-- Right Minaret -->
-  <rect x="94" y="32" width="8" height="63" rx="2" fill="#DCE8FD"/>
-  <path d="M92 32 C 92 24 98 18 98 18 C 98 18 104 24 104 32 Z" fill="#4B86F2" opacity="0.7"/>
-  <!-- Subtle decorative leaf sprig at top right -->
-  <path d="M96 16 C 105 10 115 12 118 6 C 114 14 106 18 96 16 Z" fill="#98D8A0"/>
+  <rect x="94" y="34" width="10" height="58" rx="3" fill="#DCE8FD"/>
+  <rect x="92" y="34" width="14" height="4" rx="2" fill="#3B6FE0" opacity="0.8"/>
+  <path d="M94 34 C 94 26, 99 20, 99 20 C 99 20, 104 26, 104 34 Z" fill="#3B6FE0"/>
 </svg>
