@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/constants/app_users.dart';
+import 'core/services/notification_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_typography.dart';
 import 'core/widgets/app_shell.dart';
 import 'features/auth/login_screen.dart';
 import 'features/goals/add_edit_goal_screen.dart';
@@ -20,18 +26,28 @@ import 'features/today/today_screen.dart';
 import 'features/user2/user2_screen.dart';
 import 'providers/app_providers.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: SavairaApp()));
+  try {
+    await Firebase.initializeApp();
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+  } catch (e) {
+    debugPrint('Firebase initialization warning: $e');
+  }
+  await NotificationService.instance.init();
+  runApp(const ProviderScope(child: OurdayApp()));
 }
 
-class SavairaApp extends StatelessWidget {
-  const SavairaApp({super.key});
+class OurdayApp extends StatelessWidget {
+  const OurdayApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Savaira',
+      title: 'Ourday',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: const MainNavigationShellHost(),
@@ -50,6 +66,41 @@ class MainNavigationShellHost extends ConsumerStatefulWidget {
 class _MainNavigationShellHostState
     extends ConsumerState<MainNavigationShellHost> {
   int _selectedTabIndex = 0;
+  String? _lastSyncedUserId;
+  StreamSubscription<String>? _notifTapSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifTapSub = NotificationService.instance.onNotificationTap.listen((payload) {
+      if (mounted) {
+        _handleNotificationPayload(payload);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifTapSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleNotificationPayload(String payload) {
+    final auth = ref.read(authProvider);
+    if (!auth.isLoggedIn) return;
+
+    if (payload == NotificationService.nightReviewPayload) {
+      _navigateTo(
+        NightReviewScreen(
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      );
+    } else if (payload == 'today') {
+      setState(() {
+        _selectedTabIndex = 0;
+      });
+    }
+  }
 
   void _navigateTo(Widget screen) {
     Navigator.of(context).push(
@@ -57,8 +108,15 @@ class _MainNavigationShellHostState
     );
   }
 
+  String _activeUserName(String activeUid) {
+    return ref.read(profileProvider(activeUid)).valueOrNull?.displayName ??
+        AppUsers.defaultDisplayName(activeUid);
+  }
+
   void _openTaskDetails(dynamic task) {
-    final activeUserName = ref.read(authProvider).displayName;
+    final activeUid =
+        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
+    final activeUserName = _activeUserName(activeUid);
     _navigateTo(
       TaskDetailsScreen(
         task: task,
@@ -98,14 +156,41 @@ class _MainNavigationShellHostState
     final auth = ref.watch(authProvider);
 
     if (!auth.isInitialized) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: AppColors.bgGradientStart,
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Text('Ourday', style: AppTypography.logoScript),
+              SizedBox(height: 16),
+              CircularProgressIndicator(),
+            ],
+          ),
+        ),
       );
     }
 
     if (!auth.isLoggedIn) {
+      _lastSyncedUserId = null;
       return const LoginScreen();
+    }
+
+    final activeUid = auth.activeUserId!;
+    final activeDisplayName =
+        ref.watch(profileProvider(activeUid)).valueOrNull?.displayName ??
+            AppUsers.defaultDisplayName(activeUid);
+
+    if (_lastSyncedUserId != activeUid) {
+      _lastSyncedUserId = activeUid;
+      Future.microtask(() async {
+        await NotificationService.instance.requestPermissions();
+        await ref.read(plannerActionsProvider).syncUserNotifications(activeUid);
+        final pendingPayload = NotificationService.instance.consumePendingPayload();
+        if (pendingPayload != null && mounted) {
+          _handleNotificationPayload(pendingPayload);
+        }
+      });
     }
 
     final isUser2Locked = !ref.watch(user2UnlockedProvider);
@@ -160,7 +245,7 @@ class _MainNavigationShellHostState
                 CommentsBottomSheet.show(
                   context,
                   t,
-                  currentUserName: auth.displayName,
+                  currentUserName: activeDisplayName,
                 );
               },
             ),
@@ -183,7 +268,7 @@ class _MainNavigationShellHostState
                 CommentsBottomSheet.show(
                   context,
                   t,
-                  currentUserName: auth.displayName,
+                  currentUserName: activeDisplayName,
                 );
               },
             ),
@@ -208,7 +293,7 @@ class _MainNavigationShellHostState
           CommentsBottomSheet.show(
             context,
             task,
-            currentUserName: auth.displayName,
+            currentUserName: activeDisplayName,
           );
         },
       ),

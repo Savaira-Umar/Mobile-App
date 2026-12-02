@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -25,9 +27,10 @@ class User2Screen extends ConsumerStatefulWidget {
 }
 
 class _User2ScreenState extends ConsumerState<User2Screen> {
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
+  final _nameController = TextEditingController();
+  final _pinController = TextEditingController();
+  bool _obscurePin = true;
+  bool _isBusy = false;
   String? _errorMessage;
   int _failedAttempts = 0;
   bool _isLockedOut = false;
@@ -37,12 +40,40 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
 
   @override
   void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
+    _nameController.dispose();
+    _pinController.dispose();
     super.dispose();
   }
 
-  void _verifyCredentials() {
+  Future<void> _setupGate(String ownerUid) async {
+    final name = _nameController.text.trim();
+    final pin = _pinController.text.trim();
+
+    if (name.isEmpty || pin.length < 4) {
+      setState(() {
+        _errorMessage = 'Enter a name and a PIN/passcode of at least 4 characters.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isBusy = true;
+      _errorMessage = null;
+    });
+
+    await ref.read(plannerActionsProvider).setupUser2Gate(ownerUid, name, pin);
+
+    if (!mounted) return;
+    _nameController.clear();
+    _pinController.clear();
+    setState(() {
+      _isBusy = false;
+      _currentTab = 0;
+    });
+    ref.read(user2UnlockedProvider.notifier).state = true;
+  }
+
+  Future<void> _verifyCredentials(String ownerUid) async {
     if (_isLockedOut) {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
@@ -56,23 +87,32 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
       return;
     }
 
-    final username = _usernameController.text.trim();
-    final password = _passwordController.text.trim();
+    final name = _nameController.text.trim();
+    final pin = _pinController.text.trim();
 
-    if (username.isEmpty || password.isEmpty) {
+    if (name.isEmpty || pin.isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter both username and password.';
+        _errorMessage = 'Please enter both name and PIN.';
       });
       return;
     }
 
-    final valid = ref
-        .read(authProvider.notifier)
-        .verifyPartnerCredentials(username, password);
+    setState(() {
+      _isBusy = true;
+      _errorMessage = null;
+    });
+
+    final valid =
+        await ref.read(plannerActionsProvider).verifyUser2Gate(ownerUid, name, pin);
+
+    if (!mounted) return;
+    setState(() {
+      _isBusy = false;
+    });
 
     if (valid) {
-      _usernameController.clear();
-      _passwordController.clear();
+      _nameController.clear();
+      _pinController.clear();
       setState(() {
         _errorMessage = null;
         _failedAttempts = 0;
@@ -82,7 +122,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
     } else {
       setState(() {
         _failedAttempts++;
-        _errorMessage = 'Username or password is incorrect.';
+        _errorMessage = 'Name or PIN is incorrect.';
         if (_failedAttempts >= 5) {
           _isLockedOut = true;
           Future.delayed(const Duration(seconds: 30), () {
@@ -99,19 +139,27 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
   }
 
   void _lockSpace() {
-    _usernameController.clear();
-    _passwordController.clear();
+    _nameController.clear();
+    _pinController.clear();
     ref.read(user2UnlockedProvider.notifier).state = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final isUnlocked = ref.watch(user2UnlockedProvider);
-    return isUnlocked ? _buildUnlockedSpace() : _buildLockedGate();
+    final activeUid = ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
+    final myProfileAsync = ref.watch(profileProvider(activeUid));
+    final isConfigured = myProfileAsync.valueOrNull?.isUser2Configured ?? false;
+
+    if (isUnlocked) {
+      return _buildUnlockedSpace();
+    }
+    return _buildLockedGate(activeUid, isConfigured, myProfileAsync.isLoading);
   }
 
-  // S9 Locked Gate Screen (Always asks for Username + Password)
-  Widget _buildLockedGate() {
+  // S9 Locked Gate Screen (First-time setup OR Salted SHA-256 verification)
+  Widget _buildLockedGate(
+      String ownerUid, bool isConfigured, bool isLoadingProfile) {
     return SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -120,50 +168,51 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Shield with padlock illustration
               SvgPicture.asset(
                 AssetPaths.shieldLock,
                 width: 82,
                 height: 90,
               ),
-
               const SizedBox(height: 18),
-
-              const Text('User 2', style: AppTypography.heading1),
+              Text(
+                isConfigured ? 'User 2' : 'Set Up User 2 Lock',
+                style: AppTypography.heading1,
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 6),
               Text(
-                'Enter username and password to access User 2\'s space',
+                isConfigured
+                    ? 'Enter name and PIN to access User 2\'s space'
+                    : 'Choose a secret name and PIN to protect User 2\'s page',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyMuted,
               ),
-
               const SizedBox(height: 22),
 
-              // Username Input
               TextField(
-                controller: _usernameController,
+                controller: _nameController,
                 textInputAction: TextInputAction.next,
                 autocorrect: false,
-                decoration: const InputDecoration(
-                  hintText: 'Enter Username',
-                  prefixIcon: Icon(
+                decoration: InputDecoration(
+                  hintText: isConfigured ? 'Enter Name' : 'Set User 2 Name',
+                  prefixIcon: const Icon(
                     Icons.person_outline_rounded,
                     color: AppColors.primaryBlue,
                     size: 20,
                   ),
                 ),
               ),
-
               const SizedBox(height: 12),
 
-              // Password Input
               TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
+                controller: _pinController,
+                obscureText: _obscurePin,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _verifyCredentials(),
+                onSubmitted: (_) => isConfigured
+                    ? _verifyCredentials(ownerUid)
+                    : _setupGate(ownerUid),
                 decoration: InputDecoration(
-                  hintText: 'Enter Password',
+                  hintText: isConfigured ? 'Enter PIN' : 'Set PIN (min 4 chars)',
                   prefixIcon: const Icon(
                     Icons.lock_outline_rounded,
                     color: AppColors.primaryBlue,
@@ -171,7 +220,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                   ),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      _obscurePassword
+                      _obscurePin
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
                       color: AppColors.textLight,
@@ -179,7 +228,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                     ),
                     onPressed: () {
                       setState(() {
-                        _obscurePassword = !_obscurePassword;
+                        _obscurePin = !_obscurePin;
                       });
                     },
                   ),
@@ -200,11 +249,15 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
 
               const SizedBox(height: 20),
 
-              // Full-width blue Continue button with arrow
               AppPrimaryButton(
-                label: 'Continue',
+                label: isConfigured ? 'Continue' : 'Save Lock & Continue',
                 icon: Icons.arrow_forward_rounded,
-                onPressed: _verifyCredentials,
+                isLoading: _isBusy || isLoadingProfile,
+                onPressed: isLoadingProfile
+                    ? null
+                    : () => isConfigured
+                        ? _verifyCredentials(ownerUid)
+                        : _setupGate(ownerUid),
               ),
 
               const SizedBox(height: 28),
@@ -227,7 +280,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      'Your privacy is our priority',
+                      'Protected by salted SHA-256 hash',
                       style: AppTypography.caption.copyWith(
                         color: AppColors.textLight,
                       ),
@@ -242,23 +295,53 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
     );
   }
 
-  // S9 Unlocked View-Only Space
+  // S9 Unlocked Live View-Only Space
   Widget _buildUnlockedSpace() {
     final auth = ref.watch(authProvider);
-    final partnerId = auth.partnerUserId;
-    final partnerProfileAsync = ref.watch(profileProvider(partnerId));
+    final activeUid = auth.activeUserId ?? AppUsers.savairaUid;
+    final partnerUid = auth.partnerUid;
+
+    final myProfile = ref.watch(profileProvider(activeUid)).valueOrNull;
+    final partnerProfile = ref.watch(profileProvider(partnerUid)).valueOrNull;
+
     final partnerName =
-        partnerProfileAsync.valueOrNull?.displayName ?? auth.partnerDisplayName;
-    final activeUserName = auth.displayName;
+        partnerProfile?.displayName ?? AppUsers.defaultDisplayName(partnerUid);
+    final activeUserName =
+        myProfile?.displayName ?? AppUsers.defaultDisplayName(activeUid);
+    final partnerAvatarB64 = partnerProfile?.avatarBase64;
+
+    ImageProvider? partnerAvatarImg;
+    if (partnerAvatarB64 != null && partnerAvatarB64.isNotEmpty) {
+      try {
+        partnerAvatarImg = MemoryImage(base64Decode(partnerAvatarB64));
+      } catch (_) {}
+    }
 
     return SafeArea(
       child: ListView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
-          // Header: Hello, <Real Name> 💕 with lock button (Overflow-safe)
+          // Header with Partner Avatar + Hello <Real Name> + Lock button
           Row(
             children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: AppColors.user2PinkLight,
+                backgroundImage: partnerAvatarImg,
+                child: partnerAvatarImg == null
+                    ? Text(
+                        partnerName.isNotEmpty
+                            ? partnerName[0].toUpperCase()
+                            : 'U',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.user2Pink,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,18 +353,19 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     Text(
                       'Hello, $partnerName 💕',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.heading1.copyWith(fontSize: 22),
+                      style: AppTypography.heading1.copyWith(fontSize: 20),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.lock_rounded, color: AppColors.primaryBlue),
+                icon:
+                    const Icon(Icons.lock_rounded, color: AppColors.primaryBlue),
                 tooltip: 'Lock User 2 Space',
                 onPressed: _lockSpace,
               ),
@@ -312,9 +396,9 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
           const SizedBox(height: 16),
 
           if (_currentTab == 0)
-            _buildUser2Today(partnerId, partnerName, activeUserName),
-          if (_currentTab == 1) _buildUser2Goals(partnerId),
-          if (_currentTab == 2) _buildUser2Namaz(partnerId),
+            _buildUser2Today(partnerUid, partnerName, activeUserName),
+          if (_currentTab == 1) _buildUser2Goals(partnerUid, partnerName),
+          if (_currentTab == 2) _buildUser2Namaz(partnerUid, partnerName),
 
           const SizedBox(height: 24),
         ],
@@ -358,9 +442,9 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
   }
 
   Widget _buildUser2Today(
-      String partnerId, String partnerName, String activeUserName) {
+      String partnerUid, String partnerName, String activeUserName) {
     final todayKey = DateTimeUtils.todayStorageDate();
-    final tasksAsync = ref.watch(tasksProvider(partnerId));
+    final tasksAsync = ref.watch(tasksProvider(partnerUid));
 
     return tasksAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -377,7 +461,6 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Progress Card
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -438,6 +521,9 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
             else
               ...tasks.map((task) {
                 final iconItem = AppIcons.getByKey(task.iconKey);
+                final commentCount =
+                    ref.watch(commentsProvider(task.id)).valueOrNull?.length ??
+                        task.commentCount;
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
@@ -477,19 +563,41 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                               ),
                             ),
                             const SizedBox(height: 3),
-                            Text(
-                              task.time,
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.primaryBlue,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  task.time,
+                                  style: AppTypography.caption.copyWith(
+                                    color: AppColors.primaryBlue,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.user2PinkLight,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    partnerName,
+                                    style: AppTypography.caption.copyWith(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.user2Pink,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 6),
 
-                      // Speech bubble for comments (viewers CAN leave comments!)
+                      // Speech bubble for comments (viewer CAN add/edit/delete own comments)
                       GestureDetector(
                         onTap: () {
                           CommentsBottomSheet.show(
@@ -515,10 +623,10 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                                 size: 14,
                                 color: AppColors.primaryBlue,
                               ),
-                              if (task.commentCount > 0) ...[
+                              if (commentCount > 0) ...[
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${task.commentCount}',
+                                  '$commentCount',
                                   style: AppTypography.caption.copyWith(
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.primaryBlue,
@@ -563,8 +671,8 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
     );
   }
 
-  Widget _buildUser2Goals(String partnerId) {
-    final goalsAsync = ref.watch(goalsProvider(partnerId));
+  Widget _buildUser2Goals(String partnerUid, String partnerName) {
+    final goalsAsync = ref.watch(goalsProvider(partnerUid));
 
     return goalsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -616,7 +724,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                               style: AppTypography.heading3,
                             ),
                             Text(
-                              'Target: ${DateTimeUtils.formatDisplayDate(goal.targetDate)}',
+                              '$partnerName • Target: ${DateTimeUtils.formatDisplayDate(goal.targetDate)}',
                               style: AppTypography.caption,
                             ),
                           ],
@@ -662,10 +770,10 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
     return PrayerStatus.none;
   }
 
-  Widget _buildUser2Namaz(String partnerId) {
+  Widget _buildUser2Namaz(String partnerUid, String partnerName) {
     final todayKey = DateTimeUtils.todayStorageDate();
     final namazAsync =
-        ref.watch(namazProvider((ownerUserId: partnerId, date: todayKey)));
+        ref.watch(namazProvider((ownerUserId: partnerUid, date: todayKey)));
 
     return namazAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -674,7 +782,15 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
         message: err.toString(),
       ),
       data: (record) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '$partnerName\'s Namaz Today (${record.completedCount}/5)',
+              style: AppTypography.caption.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
           PrayerCard(
             name: 'Fajr',
             time: record.fajr.time,

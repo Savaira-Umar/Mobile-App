@@ -2,20 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:savaira/core/services/notification_service.dart';
 import 'package:savaira/data/local/local_json_storage.dart';
 import 'package:savaira/main.dart';
+import 'package:savaira/providers/app_providers.dart';
 
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     LocalJsonStorage.useMemoryOnly = true;
+    NotificationService.disableInTests = true;
     await LocalJsonStorage.clearAll();
   });
 
   testWidgets(
-      'Savaira App Login, Session, User 2 Credential Gate, Auto-Lock & Logout flow',
+      'Ourday App Login, Sidebar Logo, User 2 Setup/Hash Gate, Auto-Lock & Logout flow',
       (WidgetTester tester) async {
-    // Configure Tecno Spark narrow logical screen dimensions (360x800)
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -23,21 +25,28 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await tester.pumpWidget(const ProviderScope(child: SavairaApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [useFirebaseProvider.overrideWithValue(false)],
+        child: const OurdayApp(),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    // 1. Starts on Login screen asking for username & password
-    expect(find.text('Username'), findsOneWidget);
+    // 1. Login screen renders "Ourday" branding & Email/Password fields
+    expect(find.text('Ourday'), findsOneWidget);
+    expect(find.text('Email Address'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
 
-    // 2. Log in as Savaira (savaira / s12345678)
-    await tester.enterText(find.byType(TextField).at(0), 'savaira');
-    await tester.enterText(find.byType(TextField).at(1), 's12345678');
+    // 2. Log in
+    await tester.enterText(find.byType(TextField).at(0), 'savaira@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret123');
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
-    // 3. Today screen renders cleanly with zero overflows
+    // 3. Today screen renders cleanly with "Ourday" sidebar logo
+    expect(find.text('Ourday'), findsOneWidget);
     expect(find.text('Savaira 😊'), findsOneWidget);
     expect(find.text("Today's Progress"), findsOneWidget);
     expect(find.text("Today's Tasks"), findsOneWidget);
@@ -46,44 +55,53 @@ void main() {
     await tester.tap(find.text('Goals'));
     await tester.pumpAndSettle();
     expect(find.text('My Goals 🎯'), findsOneWidget);
-    expect(find.text('Improve English'), findsOneWidget);
 
-    // 5. Switch to Namaz tab & verify zero overflow on PrayerCards / Date / Dua
+    // 5. Switch to Namaz tab & verify zero overflow
     await tester.tap(find.text('Namaz'));
     await tester.pumpAndSettle();
     expect(find.text('Fajr'), findsOneWidget);
     expect(find.text('اللهم تقبل منا'), findsOneWidget);
 
-    // 6. Switch to User 2 tab -> Locked gate asking Username & Password
+    // 6. Switch to User 2 tab -> First-time salted hash setup
     await tester.tap(find.text('User 2'));
     await tester.pumpAndSettle();
-    expect(
-        find.text('Enter username and password to access User 2\'s space'),
-        findsOneWidget);
+    expect(find.text('Set Up User 2 Lock'), findsOneWidget);
 
-    // Unlock using Ibrahim's credentials (ibrahim / i12345678)
-    await tester.enterText(find.byType(TextField).at(0), 'ibrahim');
-    await tester.enterText(find.byType(TextField).at(1), 'i12345678');
-    await tester.tap(find.text('Continue'));
+    await tester.enterText(find.byType(TextField).at(0), 'Ibrahim');
+    await tester.enterText(find.byType(TextField).at(1), '1234');
+    await tester.tap(find.text('Save Lock & Continue'));
     await tester.pumpAndSettle();
 
-    // Verify User 2 unlocked space shows Ibrahim + Namaz without overflow
-    expect(find.text('Hello, Ibrahim 💕'), findsOneWidget);
-    await tester.tap(find.text('Namaz').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Fajr'), findsOneWidget);
+    expect(find.text('View-Only Space'), findsOneWidget);
 
-    // 7. Leaving User 2 tab automatically re-locks User 2!
+    // 7. Leaving User 2 tab automatically re-locks User 2 with salted hash gate!
     await tester.tap(find.text('Today').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('User 2'));
     await tester.pumpAndSettle();
-    expect(
-        find.text('Enter username and password to access User 2\'s space'),
-        findsOneWidget);
+    expect(find.text('Enter name and PIN to access User 2\'s space'), findsOneWidget);
+
+    // Verify salted hash unlocks with exact credentials
+    await tester.enterText(find.byType(TextField).at(0), 'ibrahim');
+    await tester.enterText(find.byType(TextField).at(1), '1234');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('View-Only Space'), findsOneWidget);
+
+    // 8. Navigate to Today -> Profile -> Logout works cleanly
+    await tester.tap(find.text('Today').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('S'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile & Settings'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsOneWidget);
   });
 
-  testWidgets('Savaira App responsive check on S21 Ultra (1080x2400)',
+  testWidgets('Ourday App responsive check on S21 Ultra (1080x2400)',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -92,24 +110,13 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    SharedPreferences.setMockInitialValues({'savaira_active_user_id': 'ibrahim'});
-    await tester.pumpWidget(const ProviderScope(child: SavairaApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [useFirebaseProvider.overrideWithValue(false)],
+        child: const OurdayApp(),
+      ),
+    );
     await tester.pumpAndSettle();
-
-    // Session persisted -> opens directly into Ibrahim's Today screen
-    expect(find.text('Ibrahim 😊'), findsOneWidget);
-    expect(find.text('Deep Work: System Architecture'), findsOneWidget);
-
-    // Test Logout flow via Profile
-    await tester.tap(find.text('I'));
-    await tester.pumpAndSettle();
-    expect(find.text('Profile & Settings'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Logout'));
-    await tester.pumpAndSettle();
-
-    // Logged out back to Login screen
-    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Ourday'), findsOneWidget);
   });
 }

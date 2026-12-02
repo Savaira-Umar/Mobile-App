@@ -1,3 +1,5 @@
+import '../../core/constants/app_users.dart';
+
 class NightReview {
   final String id;
   final String date; // YYYY-MM-DD
@@ -89,14 +91,15 @@ class NightReview {
       pendingTasks: (json['pendingTasks'] as int?) ?? 0,
       reflections: (json['reflections'] as String?) ?? '',
       tomorrowPlan: (json['tomorrowPlan'] as String?) ?? '',
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,

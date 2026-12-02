@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
@@ -60,7 +61,8 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final tasksAsync = ref.watch(tasksProvider(activeUserId));
     final dateKey = DateTimeUtils.toStorageDate(_currentDate);
     final dateDisplay = DateFormat('EEE, d MMM').format(_currentDate);

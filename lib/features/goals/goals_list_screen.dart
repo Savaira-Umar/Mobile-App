@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
+import '../../core/widgets/conflict_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/goal_card.dart';
 import '../../domain/models/goal_model.dart';
@@ -21,8 +23,12 @@ class GoalsListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final goalsAsync = ref.watch(goalsProvider(activeUserId));
+    final profile = ref.watch(profileProvider(activeUserId)).valueOrNull;
+    final ownerName =
+        profile?.displayName ?? AppUsers.defaultDisplayName(activeUserId);
 
     return SafeArea(
       child: ListView(
@@ -101,16 +107,34 @@ class GoalsListScreen extends ConsumerWidget {
               return Column(
                 children: goals.map((goal) {
                   final iconItem = AppIcons.getByKey(goal.iconKey);
-                  return GoalCard(
-                    title: goal.title,
-                    description: goal.description,
-                    targetDate: DateTimeUtils.formatDisplayDate(goal.targetDate),
-                    icon: iconItem.icon,
-                    iconBg: iconItem.bg,
-                    iconFg: iconItem.fg,
-                    completedTasks: goal.completedTasks,
-                    totalTasks: goal.totalTasks,
-                    onTap: () => onOpenGoal(goal),
+                  return Column(
+                    children: [
+                      if (goal.hasConflict)
+                        ConflictCard(
+                          itemTitle: goal.title,
+                          summaryText:
+                              'Goal edited offline in two places. Choose which version to keep:',
+                          onKeepMine: () => ref
+                              .read(plannerActionsProvider)
+                              .resolveGoalConflict(goal, keepMine: true),
+                          onKeepTheirs: () => ref
+                              .read(plannerActionsProvider)
+                              .resolveGoalConflict(goal, keepMine: false),
+                        ),
+                      GoalCard(
+                        title: goal.title,
+                        description: goal.description,
+                        targetDate:
+                            DateTimeUtils.formatDisplayDate(goal.targetDate),
+                        icon: iconItem.icon,
+                        iconBg: iconItem.bg,
+                        iconFg: iconItem.fg,
+                        completedTasks: goal.completedTasks,
+                        totalTasks: goal.totalTasks,
+                        ownerLabel: ownerName,
+                        onTap: () => onOpenGoal(goal),
+                      ),
+                    ],
                   );
                 }).toList(),
               );

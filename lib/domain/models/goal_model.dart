@@ -1,3 +1,5 @@
+import '../../core/constants/app_users.dart';
+
 class GoalItem {
   final String id;
   final String title;
@@ -6,6 +8,8 @@ class GoalItem {
   final String iconKey;
   final int completedTasks;
   final int totalTasks;
+
+  final Map<String, dynamic>? conflict;
 
   // Required audit fields
   final String ownerUserId;
@@ -24,6 +28,7 @@ class GoalItem {
     required this.iconKey,
     this.completedTasks = 0,
     this.totalTasks = 0,
+    this.conflict,
     required this.ownerUserId,
     required this.createdAt,
     required this.updatedAt,
@@ -32,6 +37,8 @@ class GoalItem {
     this.deleted = false,
     this.schemaVersion = 1,
   });
+
+  bool get hasConflict => conflict != null && conflict!.isNotEmpty;
 
   double get progressPercentage {
     if (totalTasks == 0) return 0.0;
@@ -46,6 +53,8 @@ class GoalItem {
     String? iconKey,
     int? completedTasks,
     int? totalTasks,
+    Map<String, dynamic>? conflict,
+    bool clearConflict = false,
     String? ownerUserId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -62,6 +71,7 @@ class GoalItem {
       iconKey: iconKey ?? this.iconKey,
       completedTasks: completedTasks ?? this.completedTasks,
       totalTasks: totalTasks ?? this.totalTasks,
+      conflict: clearConflict ? null : (conflict ?? this.conflict),
       ownerUserId: ownerUserId ?? this.ownerUserId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -81,6 +91,7 @@ class GoalItem {
       'iconKey': iconKey,
       'completedTasks': completedTasks,
       'totalTasks': totalTasks,
+      'conflict': conflict,
       'ownerUserId': ownerUserId,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
@@ -94,20 +105,24 @@ class GoalItem {
   factory GoalItem.fromJson(Map<String, dynamic> json) {
     return GoalItem(
       id: json['id'] as String,
-      title: json['title'] as String,
+      title: (json['title'] as String?) ?? '',
       description: (json['description'] as String?) ?? '',
-      targetDate: json['targetDate'] as String,
-      iconKey: json['iconKey'] as String,
+      targetDate: (json['targetDate'] as String?) ?? '',
+      iconKey: (json['iconKey'] as String?) ?? 'book',
       completedTasks: (json['completedTasks'] as int?) ?? 0,
       totalTasks: (json['totalTasks'] as int?) ?? 0,
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
-      createdAt: json['createdAt'] != null
+      conflict: json['conflict'] is Map
+          ? Map<String, dynamic>.from(json['conflict'] as Map)
+          : null,
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
+      createdAt: json['createdAt'] is String
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedAt: json['updatedAt'] != null
+      updatedAt: json['updatedAt'] is String
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,

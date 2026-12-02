@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
@@ -50,7 +51,8 @@ class _WeeklyPlanScreenState extends ConsumerState<WeeklyPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final tasksAsync = ref.watch(tasksProvider(activeUserId));
 
     final selectedDate = _weekStart.add(Duration(days: _selectedDayIndex));

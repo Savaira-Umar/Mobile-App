@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/constants/auto_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -60,7 +61,13 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
     _selectedTime = task != null
         ? DateTimeUtils.parseTimeOfDay(task.time)
         : TimeOfDay.now().replacing(minute: 0);
-    _reminderMinutes = task?.reminderMinutes ?? 5;
+    final activeUserId =
+        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
+    final savedDefaultOffset =
+        ref.read(settingsProvider(activeUserId)).valueOrNull?.defaultReminderOffset ?? 5;
+    _reminderMinutes = (task != null && task.reminderMinutes >= 0)
+        ? task.reminderMinutes
+        : savedDefaultOffset;
     _reminderEnabled = task != null ? task.reminderMinutes >= 0 : true;
     _selectedGoalId = task?.goalId ?? widget.initialGoalId;
 
@@ -153,7 +160,8 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
       return;
     }
 
-    final activeUserId = ref.read(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
     final goals = ref.read(goalsProvider(activeUserId)).valueOrNull ?? [];
     String? goalTitle;
     if (_selectedGoalId != null) {
@@ -176,7 +184,7 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
       time: formattedTime,
       date: storageDate,
       iconKey: _selectedIconKey,
-      reminderMinutes: _reminderEnabled ? _reminderMinutes : 0,
+      reminderMinutes: _reminderEnabled ? _reminderMinutes : -1,
       goalId: _selectedGoalId,
       goalTitle: goalTitle,
       isDone: widget.initialTask?.isDone ?? false,
@@ -214,7 +222,8 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.initialTask != null;
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final goals = ref.watch(goalsProvider(activeUserId)).valueOrNull ?? [];
 
     return Scaffold(

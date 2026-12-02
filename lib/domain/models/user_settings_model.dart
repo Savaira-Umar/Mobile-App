@@ -1,8 +1,11 @@
+import '../../core/constants/app_users.dart';
+
 class UserSettings {
   final String id;
   final bool notificationsEnabled;
   final bool soundEnabled;
   final bool vibrationEnabled;
+  final bool silentMode;
   final String morningSummaryTime;
   final String nightReminderTime;
   final int defaultReminderOffset; // in minutes
@@ -22,10 +25,11 @@ class UserSettings {
     this.notificationsEnabled = true,
     this.soundEnabled = true,
     this.vibrationEnabled = true,
+    this.silentMode = false,
     this.morningSummaryTime = '08:00 AM',
     this.nightReminderTime = '09:30 PM',
-    this.defaultReminderOffset = 15,
-    this.customRingtone = 'Soft Chime',
+    this.defaultReminderOffset = 5,
+    this.customRingtone = 'Default System Tone',
     required this.ownerUserId,
     required this.createdAt,
     required this.updatedAt,
@@ -40,6 +44,7 @@ class UserSettings {
     bool? notificationsEnabled,
     bool? soundEnabled,
     bool? vibrationEnabled,
+    bool? silentMode,
     String? morningSummaryTime,
     String? nightReminderTime,
     int? defaultReminderOffset,
@@ -57,9 +62,11 @@ class UserSettings {
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       soundEnabled: soundEnabled ?? this.soundEnabled,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
+      silentMode: silentMode ?? this.silentMode,
       morningSummaryTime: morningSummaryTime ?? this.morningSummaryTime,
       nightReminderTime: nightReminderTime ?? this.nightReminderTime,
-      defaultReminderOffset: defaultReminderOffset ?? this.defaultReminderOffset,
+      defaultReminderOffset:
+          defaultReminderOffset ?? this.defaultReminderOffset,
       customRingtone: customRingtone ?? this.customRingtone,
       ownerUserId: ownerUserId ?? this.ownerUserId,
       createdAt: createdAt ?? this.createdAt,
@@ -77,6 +84,7 @@ class UserSettings {
       'notificationsEnabled': notificationsEnabled,
       'soundEnabled': soundEnabled,
       'vibrationEnabled': vibrationEnabled,
+      'silentMode': silentMode,
       'morningSummaryTime': morningSummaryTime,
       'nightReminderTime': nightReminderTime,
       'defaultReminderOffset': defaultReminderOffset,
@@ -97,18 +105,21 @@ class UserSettings {
       notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
       soundEnabled: (json['soundEnabled'] as bool?) ?? true,
       vibrationEnabled: (json['vibrationEnabled'] as bool?) ?? true,
+      silentMode: (json['silentMode'] as bool?) ?? false,
       morningSummaryTime: (json['morningSummaryTime'] as String?) ?? '08:00 AM',
       nightReminderTime: (json['nightReminderTime'] as String?) ?? '09:30 PM',
-      defaultReminderOffset: (json['defaultReminderOffset'] as int?) ?? 15,
-      customRingtone: (json['customRingtone'] as String?) ?? 'Soft Chime',
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
+      defaultReminderOffset: (json['defaultReminderOffset'] as int?) ?? 5,
+      customRingtone:
+          (json['customRingtone'] as String?) ?? 'Default System Tone',
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,

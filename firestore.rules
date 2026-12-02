@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthorizedPair() {
+      return request.auth != null && (
+        request.auth.uid == 'sPQxkpB0KnN9tgfIjxp0OR1QIHx2' ||
+        request.auth.uid == '1bLVk1efdESlFlkTjGL70zyuMaN2'
+      );
+    }
+
+    function isOwner(ownerId) {
+      return isAuthorizedPair() && request.auth.uid == ownerId;
+    }
+
+    // Tasks: both allowed users can read; only owner can create/update/soft-delete.
+    match /tasks/{taskId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow update, delete: if isOwner(resource.data.ownerUserId);
+    }
+
+    // Goals: both allowed users can read; only owner can create/update/soft-delete.
+    match /goals/{goalId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow update, delete: if isOwner(resource.data.ownerUserId);
+    }
+
+    // Namaz records: both allowed users can read; only owner can create/update/delete.
+    match /namaz/{recordId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow update, delete: if isOwner(resource.data.ownerUserId);
+    }
+
+    // Night reviews: both allowed users can read; only owner can create/update/delete.
+    match /reviews/{reviewId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow update, delete: if isOwner(resource.data.ownerUserId);
+    }
+
+    // Profiles: both allowed users can read; user can only write their own profile.
+    match /profiles/{userId} {
+      allow read: if isAuthorizedPair();
+      allow create, update, delete: if isOwner(userId);
+    }
+
+    // User notification/app settings: private to owner (partner may read if needed).
+    match /settings/{userId} {
+      allow read: if isAuthorizedPair();
+      allow create, update, delete: if isOwner(userId);
+    }
+
+    // Comments: both allowed users can read and create comments; edit/delete only by comment author.
+    match /comments/{commentId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isAuthorizedPair() &&
+        request.resource.data.authorUserId == request.auth.uid;
+      allow update, delete: if isAuthorizedPair() &&
+        resource.data.authorUserId == request.auth.uid;
+    }
+  }
+}

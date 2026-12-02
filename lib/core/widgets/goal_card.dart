@@ -19,6 +19,7 @@ class GoalCard extends StatelessWidget {
   final Color iconFg;
   final int completedTasks;
   final int totalTasks;
+  final String? ownerLabel;
   final VoidCallback? onTap;
 
   const GoalCard({
@@ -31,6 +32,7 @@ class GoalCard extends StatelessWidget {
     this.iconFg = AppColors.iconGreen,
     required this.completedTasks,
     required this.totalTasks,
+    this.ownerLabel,
     this.onTap,
   });
 
@@ -117,6 +119,27 @@ class GoalCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              if (ownerLabel != null &&
+                                  ownerLabel!.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryBlueLight
+                                        .withValues(alpha: 0.7),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    ownerLabel!,
+                                    style: AppTypography.caption.copyWith(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primaryBlueDark,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ],

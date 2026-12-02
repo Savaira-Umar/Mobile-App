@@ -20,6 +20,7 @@ class TaskCard extends StatelessWidget {
   final bool isDone;
   final bool isDue;
   final int commentCount;
+  final String? ownerLabel;
   final VoidCallback? onTap;
   final VoidCallback? onToggleDone;
   final VoidCallback? onCommentTap;
@@ -35,6 +36,7 @@ class TaskCard extends StatelessWidget {
     required this.isDone,
     this.isDue = false,
     this.commentCount = 0,
+    this.ownerLabel,
     this.onTap,
     this.onToggleDone,
     this.onCommentTap,
@@ -170,6 +172,26 @@ class TaskCard extends StatelessWidget {
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                          if (ownerLabel != null && ownerLabel!.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlueLight
+                                    .withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                ownerLabel!,
+                                style: AppTypography.caption.copyWith(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryBlueDark,
+                                ),
                               ),
                             ),
                         ],

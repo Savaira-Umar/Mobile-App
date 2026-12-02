@@ -1,19 +1,23 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/conflict_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/progress_bar.dart';
 import '../../core/widgets/progress_ring.dart';
 import '../../core/widgets/section_header.dart';
+import '../../core/widgets/sync_badge.dart';
 import '../../core/widgets/task_card.dart';
 import '../../domain/models/task_model.dart';
 import '../../providers/app_providers.dart';
@@ -53,16 +57,30 @@ class TodayScreen extends ConsumerWidget {
     return hour < 5 || hour >= 20;
   }
 
+  ImageProvider? _avatarImage(String? base64Str, String? filePath) {
+    if (base64Str != null && base64Str.isNotEmpty) {
+      try {
+        return MemoryImage(base64Decode(base64Str));
+      } catch (_) {}
+    }
+    if (filePath != null && filePath.isNotEmpty && File(filePath).existsSync()) {
+      return FileImage(File(filePath));
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
-    final activeUserId = auth.activeUserId ?? 'savaira';
+    final activeUserId = auth.activeUserId ?? AppUsers.savairaUid;
     final profileAsync = ref.watch(profileProvider(activeUserId));
     final tasksAsync = ref.watch(tasksProvider(activeUserId));
+    final syncStatus = ref.watch(syncStatusProvider).valueOrNull ?? SyncStatus.synced;
 
     final profile = profileAsync.valueOrNull;
-    final displayName = profile?.displayName ?? auth.displayName;
-    final avatarPath = profile?.avatarPath;
+    final displayName =
+        profile?.displayName ?? AppUsers.defaultDisplayName(activeUserId);
+    final avatarImage = _avatarImage(profile?.avatarBase64, profile?.avatarPath);
     final initialLetter =
         displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
 
@@ -82,44 +100,53 @@ class TodayScreen extends ConsumerWidget {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
-          // Top Bar: Avatar (left), Date + Bell (right)
+          // Top Bar: Avatar + Sync Badge (left), Date + Bell (right)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              // Avatar
-              GestureDetector(
-                onTap: onOpenProfile,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryBlueLight,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.primaryBlue,
-                      width: 1.5,
-                    ),
-                    image: avatarPath != null && File(avatarPath).existsSync()
-                        ? DecorationImage(
-                            image: FileImage(File(avatarPath)),
-                            fit: BoxFit.cover,
-                          )
-                        : null,
-                  ),
-                  child: avatarPath != null && File(avatarPath).existsSync()
-                      ? null
-                      : Center(
-                          child: Text(
-                            initialLetter,
-                            style: const TextStyle(
-                              fontFamily: AppTypography.fontUi,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryBlue,
-                            ),
-                          ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: onOpenProfile,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlueLight,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primaryBlue,
+                          width: 1.5,
                         ),
-                ),
+                        image: avatarImage != null
+                            ? DecorationImage(
+                                image: avatarImage,
+                                fit: BoxFit.cover,
+                              )
+                            : null,
+                      ),
+                      child: avatarImage != null
+                          ? null
+                          : Center(
+                              child: Text(
+                                initialLetter,
+                                style: const TextStyle(
+                                  fontFamily: AppTypography.fontUi,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primaryBlue,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SyncBadge(
+                    status: syncStatus,
+                    onTap: onOpenProfile,
+                  ),
+                ],
               ),
 
               // Date Pill & Bell Icon
@@ -320,20 +347,41 @@ class TodayScreen extends ConsumerWidget {
           else
             ...todayTasks.map((task) {
               final iconItem = AppIcons.getByKey(task.iconKey);
-              return TaskCard(
-                title: task.title,
-                description: task.description,
-                time: task.time,
-                icon: iconItem.icon,
-                iconBg: iconItem.bg,
-                iconFg: iconItem.fg,
-                isDone: task.isDone,
-                isDue: task.isDue,
-                commentCount: task.commentCount,
-                onTap: () => onOpenTaskDetails(task),
-                onToggleDone: () =>
-                    ref.read(plannerActionsProvider).toggleTaskDone(task),
-                onCommentTap: () => onOpenComments?.call(task),
+              final liveComments =
+                  ref.watch(commentsProvider(task.id)).valueOrNull?.length ??
+                      task.commentCount;
+
+              return Column(
+                children: [
+                  if (task.hasConflict)
+                    ConflictCard(
+                      itemTitle: task.title,
+                      summaryText:
+                          'Edited on two devices while offline. Choose which version to keep:',
+                      onKeepMine: () => ref
+                          .read(plannerActionsProvider)
+                          .resolveTaskConflict(task, keepMine: true),
+                      onKeepTheirs: () => ref
+                          .read(plannerActionsProvider)
+                          .resolveTaskConflict(task, keepMine: false),
+                    ),
+                  TaskCard(
+                    title: task.title,
+                    description: task.description,
+                    time: task.time,
+                    icon: iconItem.icon,
+                    iconBg: iconItem.bg,
+                    iconFg: iconItem.fg,
+                    isDone: task.isDone,
+                    isDue: task.isDue,
+                    commentCount: liveComments,
+                    ownerLabel: displayName,
+                    onTap: () => onOpenTaskDetails(task),
+                    onToggleDone: () =>
+                        ref.read(plannerActionsProvider).toggleTaskDone(task),
+                    onCommentTap: () => onOpenComments?.call(task),
+                  ),
+                ],
               );
             }),
 
@@ -404,7 +452,6 @@ class TodayScreen extends ConsumerWidget {
 
           const SizedBox(height: 18),
 
-          // Big Blue Pill Button: + Add Task
           AppPrimaryButton(
             label: '+ Add Task',
             onPressed: onAddTask,

@@ -1,3 +1,4 @@
+import '../../core/constants/app_users.dart';
 import '../../domain/models/night_review_model.dart';
 import '../../domain/repositories/night_review_repository.dart';
 import 'local_json_storage.dart';
@@ -29,7 +30,7 @@ class LocalNightReviewRepository implements NightReviewRepository {
   @override
   Future<NightReview?> getReviewForDate(String date, {String? ownerUserId}) async {
     final reviews = await _ensureLoaded();
-    final user = ownerUserId ?? 'savaira';
+    final user = ownerUserId ?? AppUsers.savairaUid;
     return reviews['${user}_$date'];
   }
 

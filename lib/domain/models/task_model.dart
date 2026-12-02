@@ -1,3 +1,5 @@
+import '../../core/constants/app_users.dart';
+
 class TaskItem {
   final String id;
   final String title;
@@ -11,6 +13,9 @@ class TaskItem {
   final String? goalTitle;
   final int reminderMinutes;
   final int commentCount;
+
+  // Offline two-user conflict record when both edit same field offline
+  final Map<String, dynamic>? conflict;
 
   // Required audit fields
   final String ownerUserId;
@@ -32,8 +37,9 @@ class TaskItem {
     this.isDue = false,
     this.goalId,
     this.goalTitle,
-    this.reminderMinutes = 0,
+    this.reminderMinutes = 5,
     this.commentCount = 0,
+    this.conflict,
     required this.ownerUserId,
     required this.createdAt,
     required this.updatedAt,
@@ -42,6 +48,8 @@ class TaskItem {
     this.deleted = false,
     this.schemaVersion = 1,
   });
+
+  bool get hasConflict => conflict != null && conflict!.isNotEmpty;
 
   TaskItem copyWith({
     String? id,
@@ -53,9 +61,12 @@ class TaskItem {
     bool? isDone,
     bool? isDue,
     String? goalId,
+    bool clearGoal = false,
     String? goalTitle,
     int? reminderMinutes,
     int? commentCount,
+    Map<String, dynamic>? conflict,
+    bool clearConflict = false,
     String? ownerUserId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -73,10 +84,11 @@ class TaskItem {
       iconKey: iconKey ?? this.iconKey,
       isDone: isDone ?? this.isDone,
       isDue: isDue ?? this.isDue,
-      goalId: goalId ?? this.goalId,
-      goalTitle: goalTitle ?? this.goalTitle,
+      goalId: clearGoal ? null : (goalId ?? this.goalId),
+      goalTitle: clearGoal ? null : (goalTitle ?? this.goalTitle),
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       commentCount: commentCount ?? this.commentCount,
+      conflict: clearConflict ? null : (conflict ?? this.conflict),
       ownerUserId: ownerUserId ?? this.ownerUserId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -101,6 +113,7 @@ class TaskItem {
       'goalTitle': goalTitle,
       'reminderMinutes': reminderMinutes,
       'commentCount': commentCount,
+      'conflict': conflict,
       'ownerUserId': ownerUserId,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
@@ -114,28 +127,41 @@ class TaskItem {
   factory TaskItem.fromJson(Map<String, dynamic> json) {
     return TaskItem(
       id: json['id'] as String,
-      title: json['title'] as String,
+      title: (json['title'] as String?) ?? '',
       description: (json['description'] as String?) ?? '',
-      time: json['time'] as String,
-      date: json['date'] as String,
-      iconKey: json['iconKey'] as String,
+      time: (json['time'] as String?) ?? '09:00 AM',
+      date: (json['date'] as String?) ?? '',
+      iconKey: (json['iconKey'] as String?) ?? 'book',
       isDone: (json['isDone'] as bool?) ?? false,
       isDue: (json['isDue'] as bool?) ?? false,
       goalId: json['goalId'] as String?,
       goalTitle: json['goalTitle'] as String?,
-      reminderMinutes: (json['reminderMinutes'] as int?) ?? 0,
+      reminderMinutes: (json['reminderMinutes'] as int?) ?? 5,
       commentCount: (json['commentCount'] as int?) ?? 0,
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
-          : DateTime.now(),
-      updatedAt: json['updatedAt'] != null
-          ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
-          : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      conflict: json['conflict'] is Map
+          ? Map<String, dynamic>.from(json['conflict'] as Map)
+          : null,
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
+      createdAt: _parseTimestamp(json['createdAt']),
+      updatedAt: _parseTimestamp(json['updatedAt']),
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,
     );
+  }
+
+  static DateTime _parseTimestamp(dynamic value) {
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    try {
+      // Supports Firestore Timestamp .toDate() without tight import coupling in domain
+      final dynamic dyn = value;
+      if (dyn != null && dyn.toDate != null) {
+        return dyn.toDate() as DateTime;
+      }
+    } catch (_) {}
+    return DateTime.now();
   }
 }

@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "459594623926",
+    "firebase_url": "https://mobile-app-c7dc2-default-rtdb.firebaseio.com",
+    "project_id": "mobile-app-c7dc2",
+    "storage_bucket": "mobile-app-c7dc2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:459594623926:android:3a7d81829b6ba2361d6f17",
+        "android_client_info": {
+          "package_name": "com.savaira.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsa5T8KJ9M5ZAQ9NndYU2WWA1Ac0IeVjc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

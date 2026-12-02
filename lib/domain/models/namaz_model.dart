@@ -1,3 +1,5 @@
+import '../../core/constants/app_users.dart';
+
 class PrayerEntry {
   final String status; // 'none', 'completed', 'missed'
   final String time;
@@ -45,6 +47,8 @@ class NamazRecord {
   final PrayerEntry maghrib;
   final PrayerEntry isha;
 
+  final Map<String, dynamic>? conflict;
+
   // Required audit fields
   final String ownerUserId;
   final DateTime createdAt;
@@ -62,6 +66,7 @@ class NamazRecord {
     required this.asar,
     required this.maghrib,
     required this.isha,
+    this.conflict,
     required this.ownerUserId,
     required this.createdAt,
     required this.updatedAt,
@@ -70,6 +75,8 @@ class NamazRecord {
     this.deleted = false,
     this.schemaVersion = 1,
   });
+
+  bool get hasConflict => conflict != null && conflict!.isNotEmpty;
 
   int get completedCount {
     int count = 0;
@@ -81,7 +88,10 @@ class NamazRecord {
     return count;
   }
 
-  factory NamazRecord.defaultForDate(String date, {String ownerUserId = 'savaira'}) {
+  factory NamazRecord.defaultForDate(
+    String date, {
+    String ownerUserId = AppUsers.savairaUid,
+  }) {
     final now = DateTime.now();
     return NamazRecord(
       id: '${ownerUserId}_namaz_$date',
@@ -109,6 +119,8 @@ class NamazRecord {
     PrayerEntry? asar,
     PrayerEntry? maghrib,
     PrayerEntry? isha,
+    Map<String, dynamic>? conflict,
+    bool clearConflict = false,
     String? ownerUserId,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -125,6 +137,7 @@ class NamazRecord {
       asar: asar ?? this.asar,
       maghrib: maghrib ?? this.maghrib,
       isha: isha ?? this.isha,
+      conflict: clearConflict ? null : (conflict ?? this.conflict),
       ownerUserId: ownerUserId ?? this.ownerUserId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -144,6 +157,7 @@ class NamazRecord {
       'asar': asar.toJson(),
       'maghrib': maghrib.toJson(),
       'isha': isha.toJson(),
+      'conflict': conflict,
       'ownerUserId': ownerUserId,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
@@ -157,20 +171,29 @@ class NamazRecord {
   factory NamazRecord.fromJson(Map<String, dynamic> json) {
     return NamazRecord(
       id: json['id'] as String,
-      date: json['date'] as String,
-      fajr: PrayerEntry.fromJson(json['fajr'] as Map<String, dynamic>),
-      zuhar: PrayerEntry.fromJson(json['zuhar'] as Map<String, dynamic>),
-      asar: PrayerEntry.fromJson(json['asar'] as Map<String, dynamic>),
-      maghrib: PrayerEntry.fromJson(json['maghrib'] as Map<String, dynamic>),
-      isha: PrayerEntry.fromJson(json['isha'] as Map<String, dynamic>),
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
-      createdAt: json['createdAt'] != null
+      date: (json['date'] as String?) ?? '',
+      fajr: PrayerEntry.fromJson(
+          Map<String, dynamic>.from((json['fajr'] as Map?) ?? {})),
+      zuhar: PrayerEntry.fromJson(
+          Map<String, dynamic>.from((json['zuhar'] as Map?) ?? {})),
+      asar: PrayerEntry.fromJson(
+          Map<String, dynamic>.from((json['asar'] as Map?) ?? {})),
+      maghrib: PrayerEntry.fromJson(
+          Map<String, dynamic>.from((json['maghrib'] as Map?) ?? {})),
+      isha: PrayerEntry.fromJson(
+          Map<String, dynamic>.from((json['isha'] as Map?) ?? {})),
+      conflict: json['conflict'] is Map
+          ? Map<String, dynamic>.from(json['conflict'] as Map)
+          : null,
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
+      createdAt: json['createdAt'] is String
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedAt: json['updatedAt'] != null
+      updatedAt: json['updatedAt'] is String
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,

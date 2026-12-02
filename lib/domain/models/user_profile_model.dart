@@ -1,11 +1,14 @@
+import '../../core/constants/app_users.dart';
+
 class UserProfile {
   final String id;
-  final String userId; // 'savaira' or 'user2'
+  final String userId;
   final String displayName;
   final String email;
   final String? avatarPath;
+  final String? avatarBase64; // Compressed JPEG (256x256, <150 KB) synced in Firestore
 
-  // Salted SHA-256 hash for User 2 authentication
+  // Salted SHA-256 hash for User 2 authentication gate (no plaintext!)
   final String? user2NameHash;
   final String? user2PinHash;
   final String? user2Salt;
@@ -26,6 +29,7 @@ class UserProfile {
     required this.displayName,
     required this.email,
     this.avatarPath,
+    this.avatarBase64,
     this.user2NameHash,
     this.user2PinHash,
     this.user2Salt,
@@ -45,6 +49,7 @@ class UserProfile {
     String? displayName,
     String? email,
     String? avatarPath,
+    String? avatarBase64,
     String? user2NameHash,
     String? user2PinHash,
     String? user2Salt,
@@ -63,6 +68,7 @@ class UserProfile {
       displayName: displayName ?? this.displayName,
       email: email ?? this.email,
       avatarPath: avatarPath ?? this.avatarPath,
+      avatarBase64: avatarBase64 ?? this.avatarBase64,
       user2NameHash: user2NameHash ?? this.user2NameHash,
       user2PinHash: user2PinHash ?? this.user2PinHash,
       user2Salt: user2Salt ?? this.user2Salt,
@@ -84,6 +90,7 @@ class UserProfile {
       'displayName': displayName,
       'email': email,
       'avatarPath': avatarPath,
+      'avatarBase64': avatarBase64,
       'user2NameHash': user2NameHash,
       'user2PinHash': user2PinHash,
       'user2Salt': user2Salt,
@@ -101,22 +108,24 @@ class UserProfile {
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id'] as String,
-      userId: (json['userId'] as String?) ?? 'savaira',
+      userId: (json['userId'] as String?) ?? AppUsers.savairaUid,
       displayName: (json['displayName'] as String?) ?? 'Savaira',
-      email: (json['email'] as String?) ?? 'savaira@savaira.app',
+      email: (json['email'] as String?) ?? '',
       avatarPath: json['avatarPath'] as String?,
+      avatarBase64: json['avatarBase64'] as String?,
       user2NameHash: json['user2NameHash'] as String?,
       user2PinHash: json['user2PinHash'] as String?,
       user2Salt: json['user2Salt'] as String?,
       isUser2Configured: (json['isUser2Configured'] as bool?) ?? false,
-      ownerUserId: (json['ownerUserId'] as String?) ?? 'savaira',
-      createdAt: json['createdAt'] != null
+      ownerUserId:
+          (json['ownerUserId'] as String?) ?? AppUsers.savairaUid,
+      createdAt: json['createdAt'] is String
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedAt: json['updatedAt'] != null
+      updatedAt: json['updatedAt'] is String
           ? DateTime.tryParse(json['updatedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
-      updatedBy: (json['updatedBy'] as String?) ?? 'savaira',
+      updatedBy: (json['updatedBy'] as String?) ?? AppUsers.savairaUid,
       version: (json['version'] as int?) ?? 1,
       deleted: (json['deleted'] as bool?) ?? false,
       schemaVersion: (json['schemaVersion'] as int?) ?? 1,

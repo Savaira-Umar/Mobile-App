@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -67,7 +68,8 @@ class _NightReviewScreenState extends ConsumerState<NightReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final now = DateTime.now();
     final dateKey = DateTimeUtils.toStorageDate(now);
     final todayStr = DateFormat('EEEE, d MMMM yyyy').format(now);

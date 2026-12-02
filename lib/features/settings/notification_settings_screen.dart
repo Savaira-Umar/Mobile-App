@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/app_users.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
+import '../../core/widgets/app_buttons.dart';
 import '../../domain/models/user_settings_model.dart';
 import '../../providers/app_providers.dart';
 
@@ -90,7 +93,8 @@ class NotificationSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final settingsAsync = ref.watch(settingsProvider(activeUserId));
     final now = DateTime.now();
     final settings = settingsAsync.valueOrNull ??
@@ -156,10 +160,15 @@ class NotificationSettingsScreen extends ConsumerWidget {
                   Switch.adaptive(
                     value: settings.notificationsEnabled,
                     activeTrackColor: AppColors.primaryBlue,
-                    onChanged: (val) => _save(
-                      ref,
-                      settings.copyWith(notificationsEnabled: val),
-                    ),
+                    onChanged: (val) async {
+                      if (val) {
+                        await NotificationService.instance.requestPermissions();
+                      }
+                      await _save(
+                        ref,
+                        settings.copyWith(notificationsEnabled: val),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -167,7 +176,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
 
             const SizedBox(height: 16),
 
-            // Sound, Vibration, Ringtone
+            // Sound, Vibration, Silent, Ringtone
             Container(
               decoration: BoxDecoration(
                 color: AppColors.cardWhite,
@@ -197,6 +206,22 @@ class NotificationSettingsScreen extends ConsumerWidget {
                     onChanged: settings.notificationsEnabled
                         ? (v) =>
                             _save(ref, settings.copyWith(vibrationEnabled: v))
+                        : null,
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.divider),
+                  SwitchListTile.adaptive(
+                    value: settings.silentMode,
+                    activeTrackColor: AppColors.primaryBlue,
+                    title: const Text('Silent Notifications',
+                        style: AppTypography.body),
+                    subtitle: const Text(
+                        'Show reminder banner without alert sound',
+                        style: AppTypography.caption),
+                    secondary: const Icon(Icons.notifications_off_outlined,
+                        color: AppColors.primaryBlue),
+                    onChanged: settings.notificationsEnabled
+                        ? (v) => _save(ref, settings.copyWith(silentMode: v))
                         : null,
                   ),
                   const Divider(
@@ -318,6 +343,27 @@ class NotificationSettingsScreen extends ConsumerWidget {
 
             const SizedBox(height: 16),
 
+            AppOutlineButton(
+              label: 'Send Test Notification',
+              icon: Icons.notifications_outlined,
+              onPressed: () async {
+                await NotificationService.instance
+                    .showTestNotification(settings);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(
+                    const SnackBar(
+                      duration: Duration(seconds: 1),
+                      content: Text('Test notification sent!'),
+                      backgroundColor: AppColors.primaryBlue,
+                    ),
+                  );
+              },
+            ),
+
+            const SizedBox(height: 16),
+
             // Phone Battery & Autostart Optimization Help Card
             Container(
               padding: const EdgeInsets.all(16),
@@ -345,8 +391,8 @@ class NotificationSettingsScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Text(
                     'To ensure reminders ring reliably even when your phone is sleeping:\n\n'
-                    '• Tecno Spark 20C (HiOS): Open Phone Master > Auto-start Management > Enable "Savaira". In Battery Lab, set Battery Optimization to "Don\'t optimize".\n\n'
-                    '• Samsung S21 Ultra: Open Settings > Apps > Savaira > Battery > Set to "Unrestricted". In Device Care > Battery > Background usage limits, add Savaira to "Never sleeping apps".',
+                    '• Tecno Spark 20C (HiOS): Open Phone Master > Auto-start Management > Enable "Ourday". In Battery Lab, set Battery Optimization to "Don\'t optimize".\n\n'
+                    '• Samsung S21 Ultra: Open Settings > Apps > Ourday > Battery > Set to "Unrestricted". In Device Care > Battery > Background usage limits, add Ourday to "Never sleeping apps".',
                     style: AppTypography.caption.copyWith(
                       color: AppColors.textNavy,
                       height: 1.45,

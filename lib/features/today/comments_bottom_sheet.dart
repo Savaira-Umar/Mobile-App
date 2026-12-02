@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
@@ -61,7 +62,8 @@ class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
     final text = _inputController.text.trim();
     if (text.isEmpty) return;
 
-    final activeUserId = ref.read(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
     final now = DateTime.now();
 
     final comment = CommentItem(
@@ -125,7 +127,8 @@ class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final commentsAsync = ref.watch(commentsProvider(widget.task.id));
 
     return Container(

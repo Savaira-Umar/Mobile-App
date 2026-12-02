@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_icons.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
@@ -81,7 +82,8 @@ class _AddEditGoalScreenState extends ConsumerState<AddEditGoalScreen> {
       return;
     }
 
-    final activeUserId = ref.read(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
     final storageDate = DateTimeUtils.toStorageDate(_targetDate);
     final now = DateTime.now();
 

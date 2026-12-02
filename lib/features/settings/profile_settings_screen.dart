@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/constants/app_users.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/sync_badge.dart';
 import '../../providers/app_providers.dart';
 
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
@@ -41,19 +44,34 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 70,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 65,
       );
       if (picked != null) {
-        await ref.read(plannerActionsProvider).saveAvatar(userId, picked.path);
+        final bytes = await picked.readAsBytes();
+        if (bytes.length > 150 * 1024) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..clearSnackBars()
+            ..showSnackBar(
+              const SnackBar(
+                duration: Duration(seconds: 2),
+                content: Text('Photo is larger than 150 KB. Please choose a smaller image.'),
+                backgroundColor: AppColors.dueRed,
+              ),
+            );
+          return;
+        }
+        final b64 = base64Encode(bytes);
+        await ref.read(plannerActionsProvider).saveAvatarBase64(userId, b64);
         if (!mounted) return;
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
           ..showSnackBar(
             const SnackBar(
               duration: Duration(seconds: 1),
-              content: Text('Profile photo updated!'),
+              content: Text('Profile photo synced!'),
               backgroundColor: AppColors.doneGreen,
             ),
           );
@@ -67,6 +85,67 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
             duration: Duration(seconds: 1),
             content: Text('Could not access photo gallery.'),
             backgroundColor: AppColors.dueRed,
+          ),
+        );
+    }
+  }
+
+  Future<void> _showUpdateUser2GateDialog(String userId) async {
+    final nameCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppTheme.cardBorderRadius),
+        title: const Text('Update User 2 Lock', style: AppTypography.heading3),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(hintText: 'User 2 Name'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: pinCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(hintText: 'New PIN (min 4 chars)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty ||
+                  pinCtrl.text.trim().length < 4) {
+                return;
+              }
+              await ref.read(plannerActionsProvider).setupUser2Gate(
+                    userId,
+                    nameCtrl.text.trim(),
+                    pinCtrl.text.trim(),
+                  );
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    pinCtrl.dispose();
+    if (result == true && mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 1),
+            content: Text('User 2 lock updated securely!'),
+            backgroundColor: AppColors.doneGreen,
           ),
         );
     }
@@ -90,7 +169,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           children: [
             Text('You are running:', style: AppTypography.bodyMuted),
             SizedBox(height: 6),
-            Text('Savaira v1.0.0 (Build 1)', style: AppTypography.heading3),
+            Text('Ourday v1.0.0 (Build 1)', style: AppTypography.heading3),
             SizedBox(height: 12),
             Text('Package ID: com.savaira.app', style: AppTypography.caption),
           ],
@@ -105,14 +184,14 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     );
   }
 
-  Future<void> _showBackupDialog() async {
+  Future<void> _showBackupDialog(String userId) async {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: AppTheme.cardBorderRadius),
         title: const Text('Backup Data', style: AppTypography.heading3),
         content: const Text(
-          'Export your tasks, goals, prayers, and reflections as a local JSON backup file.',
+          'Export your tasks, goals, and settings as a local JSON backup file.',
           style: AppTypography.body,
         ),
         actions: [
@@ -122,8 +201,9 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              final path =
-                  await ref.read(plannerActionsProvider).exportBackupJson();
+              final path = await ref
+                  .read(plannerActionsProvider)
+                  .exportBackupJson(userId);
               if (!mounted || !ctx.mounted) return;
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context)
@@ -143,16 +223,32 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     );
   }
 
+  ImageProvider? _avatarImage(String? b64, String? path) {
+    if (b64 != null && b64.isNotEmpty) {
+      try {
+        return MemoryImage(base64Decode(b64));
+      } catch (_) {}
+    }
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
+      return FileImage(File(path));
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
-    final userId = auth.activeUserId ?? 'savaira';
+    final userId = auth.activeUserId ?? AppUsers.savairaUid;
     final profileAsync = ref.watch(profileProvider(userId));
+    final syncStatus =
+        ref.watch(syncStatusProvider).valueOrNull ?? SyncStatus.synced;
     final profile = profileAsync.valueOrNull;
 
-    final displayName = profile?.displayName ?? auth.displayName;
-    final email = profile?.email ?? '$userId@savaira.app';
-    final avatarPath = profile?.avatarPath;
+    final displayName =
+        profile?.displayName ?? AppUsers.defaultDisplayName(userId);
+    final email = auth.email ?? profile?.email ?? '';
+    final avatarImage =
+        _avatarImage(profile?.avatarBase64, profile?.avatarPath);
     final initialLetter =
         displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
 
@@ -202,16 +298,14 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                               color: AppColors.primaryBlue,
                               width: 2.5,
                             ),
-                            image: avatarPath != null &&
-                                    File(avatarPath).existsSync()
+                            image: avatarImage != null
                                 ? DecorationImage(
-                                    image: FileImage(File(avatarPath)),
+                                    image: avatarImage,
                                     fit: BoxFit.cover,
                                   )
                                 : null,
                           ),
-                          child: avatarPath != null &&
-                                  File(avatarPath).existsSync()
+                          child: avatarImage != null
                               ? null
                               : Center(
                                   child: Text(
@@ -311,12 +405,16 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       ),
                     ),
 
-                  const SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: AppTypography.caption
-                        .copyWith(color: AppColors.textMuted),
-                  ),
+                  if (email.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      email,
+                      style: AppTypography.caption
+                          .copyWith(color: AppColors.textMuted),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SyncBadge(status: syncStatus),
                 ],
               ),
             ),
@@ -341,16 +439,32 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                   const Divider(
                       height: 1, indent: 56, color: AppColors.divider),
                   _buildSettingTile(
+                    icon: Icons.lock_reset_rounded,
+                    title: 'User 2 Privacy Lock',
+                    subtitle: 'Update salted hash name & PIN',
+                    onTap: () => _showUpdateUser2GateDialog(userId),
+                  ),
+                  const Divider(
+                      height: 1, indent: 56, color: AppColors.divider),
+                  _buildSettingTile(
                     icon: Icons.sync_rounded,
                     title: 'Sync Status',
-                    subtitle: 'Offline JSON storage active',
+                    subtitle: syncStatus == SyncStatus.synced
+                        ? 'Firestore live sync active'
+                        : (syncStatus == SyncStatus.syncing
+                            ? 'Syncing pending changes...'
+                            : 'Offline mode (will sync when online)'),
                     onTap: () {
                       ScaffoldMessenger.of(context)
                         ..clearSnackBars()
                         ..showSnackBar(
-                          const SnackBar(
-                            duration: Duration(seconds: 1),
-                            content: Text('Offline local JSON storage active.'),
+                          SnackBar(
+                            duration: const Duration(seconds: 1),
+                            content: Text(
+                              syncStatus == SyncStatus.offline
+                                  ? 'Working offline — edits will sync automatically.'
+                                  : 'Cloud Firestore sync active.',
+                            ),
                             backgroundColor: AppColors.primaryBlue,
                           ),
                         );
@@ -362,14 +476,14 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                     icon: Icons.import_export_rounded,
                     title: 'Export Backup',
                     subtitle: 'Save JSON data to device',
-                    onTap: _showBackupDialog,
+                    onTap: () => _showBackupDialog(userId),
                   ),
                   const Divider(
                       height: 1, indent: 56, color: AppColors.divider),
                   _buildSettingTile(
                     icon: Icons.system_update_rounded,
                     title: 'Check for Updates',
-                    subtitle: 'Current version: v1.0.0',
+                    subtitle: 'Ourday v1.0.0',
                     onTap: _showUpdateDialog,
                   ),
                 ],

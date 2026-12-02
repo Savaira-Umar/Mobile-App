@@ -1,3 +1,4 @@
+import '../../core/constants/app_users.dart';
 import '../../domain/models/namaz_model.dart';
 import '../../domain/repositories/namaz_repository.dart';
 import 'local_json_storage.dart';
@@ -29,7 +30,7 @@ class LocalNamazRepository implements NamazRepository {
   @override
   Future<NamazRecord> getRecordForDate(String date, {String? ownerUserId}) async {
     final records = await _ensureLoaded();
-    final user = ownerUserId ?? 'savaira';
+    final user = ownerUserId ?? AppUsers.savairaUid;
     final key = '${user}_$date';
 
     if (!records.containsKey(key)) {

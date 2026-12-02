@@ -16,7 +16,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -24,18 +24,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _handleLogin() async {
-    final username = _usernameController.text.trim();
+    final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (username.isEmpty || password.isEmpty) {
+    if (email.isEmpty || password.isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter both username and password.';
+        _errorMessage = 'Please enter both email and password.';
       });
       return;
     }
@@ -45,20 +45,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _errorMessage = null;
     });
 
-    final success =
-        await ref.read(authProvider.notifier).login(username, password);
+    final error =
+        await ref.read(authProvider.notifier).login(email, password);
 
     if (!mounted) return;
     setState(() {
       _isLoading = false;
-      if (!success) {
-        _errorMessage = 'Invalid username or password.';
-      }
+      _errorMessage = error;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final authError = ref.watch(authProvider).authError;
+    final shownError = _errorMessage ?? authError;
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -80,7 +81,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Savaira',
+                    'Ourday',
                     style: AppTypography.logoScript,
                   ),
                   Row(
@@ -132,18 +133,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Username',
+                          'Email Address',
                           style: AppTypography.caption,
                         ),
                         const SizedBox(height: 8),
                         TextField(
-                          controller: _usernameController,
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
                           decoration: const InputDecoration(
-                            hintText: 'Enter your username',
+                            hintText: 'Enter your email',
                             prefixIcon: Icon(
-                              Icons.person_outline_rounded,
+                              Icons.email_outlined,
                               color: AppColors.primaryBlue,
                               size: 20,
                             ),
@@ -186,10 +188,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
 
-                        if (_errorMessage != null) ...[
+                        if (shownError != null) ...[
                           const SizedBox(height: 12),
                           Text(
-                            _errorMessage!,
+                            shownError,
                             style: AppTypography.caption.copyWith(
                               color: AppColors.dueRed,
                               fontWeight: FontWeight.w700,

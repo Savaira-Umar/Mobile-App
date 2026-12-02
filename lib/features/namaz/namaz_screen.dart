@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import '../../core/constants/app_users.dart';
 import '../../core/constants/asset_paths.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -91,7 +92,8 @@ class _NamazScreenState extends ConsumerState<NamazScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeUserId = ref.watch(authProvider).activeUserId ?? 'savaira';
+    final activeUserId =
+        ref.watch(authProvider).activeUserId ?? AppUsers.savairaUid;
     final dateKey = DateTimeUtils.toStorageDate(_selectedDate);
     final dateDisplay = DateFormat('EEE, d MMM yyyy').format(_selectedDate);
 

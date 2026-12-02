@@ -249,9 +249,11 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                   _buildDetailRow(
                     icon: Icons.notifications_active_outlined,
                     label: 'Reminder',
-                    value: currentTask.reminderMinutes > 0
-                        ? '${currentTask.reminderMinutes} min before'
-                        : 'At task time',
+                    value: currentTask.reminderMinutes < 0
+                        ? 'Off'
+                        : (currentTask.reminderMinutes > 0
+                            ? '${currentTask.reminderMinutes} min before'
+                            : 'At task time'),
                   ),
                   if (currentTask.goalTitle != null) ...[
                     const Divider(height: 20, color: AppColors.divider),

@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../core/constants/app_users.dart';
 import '../../domain/models/goal_model.dart';
 import '../../domain/repositories/goal_repository.dart';
 import '../../domain/repositories/task_repository.dart';
@@ -135,10 +136,10 @@ class LocalGoalRepository implements GoalRepository {
         description: 'Daily speaking practice and vocabulary reading',
         targetDate: targetDate,
         iconKey: 'book',
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
       GoalItem(
         id: 'goal_sav_quran',
@@ -146,10 +147,10 @@ class LocalGoalRepository implements GoalRepository {
         description: 'Complete regular recitation with reflection',
         targetDate: targetDate,
         iconKey: 'quran',
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
       GoalItem(
         id: 'goal_sav_health',
@@ -157,10 +158,10 @@ class LocalGoalRepository implements GoalRepository {
         description: 'Morning brisk walk, hydration & clean eating',
         targetDate: targetDate,
         iconKey: 'fitness',
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
 
       // Ibrahim initial goals
@@ -170,10 +171,10 @@ class LocalGoalRepository implements GoalRepository {
         description: 'Build clean scalable production systems',
         targetDate: targetDate,
         iconKey: 'code',
-        ownerUserId: 'ibrahim',
+        ownerUserId: AppUsers.user2Uid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'ibrahim',
+        updatedBy: AppUsers.user2Uid,
       ),
       GoalItem(
         id: 'goal_ibr_fit',
@@ -181,10 +182,10 @@ class LocalGoalRepository implements GoalRepository {
         description: 'Workout 4 times a week & stay energized',
         targetDate: targetDate,
         iconKey: 'fitness',
-        ownerUserId: 'ibrahim',
+        ownerUserId: AppUsers.user2Uid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'ibrahim',
+        updatedBy: AppUsers.user2Uid,
       ),
     ];
   }

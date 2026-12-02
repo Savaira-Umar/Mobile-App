@@ -3,9 +3,9 @@ import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../core/constants/app_users.dart';
 import '../../domain/models/user_profile_model.dart';
 import '../../domain/repositories/profile_repository.dart';
-import 'auth_service.dart';
 import 'local_json_storage.dart';
 
 class LocalProfileRepository implements ProfileRepository {
@@ -36,19 +36,19 @@ class LocalProfileRepository implements ProfileRepository {
     }
 
     final now = DateTime.now();
-    for (final acc in AuthService.accounts) {
+    for (final uid in AppUsers.allowedUids) {
       _cachedProfiles!.putIfAbsent(
-        acc.userId,
+        uid,
         () => UserProfile(
-          id: 'profile_${acc.userId}',
-          userId: acc.userId,
-          displayName: acc.displayName,
-          email: acc.email,
-          isUser2Configured: true,
-          ownerUserId: acc.userId,
+          id: 'profile_$uid',
+          userId: uid,
+          displayName: AppUsers.defaultDisplayName(uid),
+          email: '',
+          isUser2Configured: false,
+          ownerUserId: uid,
           createdAt: now,
           updatedAt: now,
-          updatedBy: acc.userId,
+          updatedBy: uid,
         ),
       );
     }
@@ -65,8 +65,23 @@ class LocalProfileRepository implements ProfileRepository {
   @override
   Future<UserProfile> getProfile({String? userId}) async {
     final profiles = await _ensureLoaded();
-    final target = userId ?? 'savaira';
-    return profiles[target] ?? profiles.values.first;
+    final target = userId ?? AppUsers.savairaUid;
+    if (!profiles.containsKey(target)) {
+      final now = DateTime.now();
+      profiles[target] = UserProfile(
+        id: 'profile_$target',
+        userId: target,
+        displayName: AppUsers.defaultDisplayName(target),
+        email: '',
+        isUser2Configured: false,
+        ownerUserId: target,
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: target,
+      );
+      await _persist();
+    }
+    return profiles[target]!;
   }
 
   @override
@@ -82,8 +97,9 @@ class LocalProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<void> setupUser2(String name, String pin) async {
-    final profile = await getProfile(userId: 'savaira');
+  Future<void> setupUser2(String name, String pin, {String? ownerUserId}) async {
+    final uid = ownerUserId ?? AppUsers.savairaUid;
+    final profile = await getProfile(userId: uid);
     final salt = _generateSalt();
     final nameHash = _hashWithSalt(name.trim().toLowerCase(), salt);
     final pinHash = _hashWithSalt(pin.trim(), salt);
@@ -99,8 +115,9 @@ class LocalProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<bool> verifyUser2Credentials(String name, String pin) async {
-    final profile = await getProfile(userId: 'savaira');
+  Future<bool> verifyUser2Credentials(String name, String pin, {String? ownerUserId}) async {
+    final uid = ownerUserId ?? AppUsers.savairaUid;
+    final profile = await getProfile(userId: uid);
     if (profile.user2Salt != null &&
         profile.user2NameHash != null &&
         profile.user2PinHash != null) {
@@ -113,18 +130,30 @@ class LocalProfileRepository implements ProfileRepository {
   }
 
   @override
-  Future<void> saveAvatar(String imagePath, {String userId = 'savaira'}) async {
-    final profile = await getProfile(userId: userId);
+  Future<void> saveAvatar(String imagePath, {String userId = ''}) async {
+    final targetUid = userId.isEmpty ? AppUsers.savairaUid : userId;
+    final profile = await getProfile(userId: targetUid);
     try {
-      final appDir = await getApplicationDocumentsDirectory();
-      final targetFile = File('${appDir.path}/avatar_$userId.jpg');
       final source = File(imagePath);
       if (await source.exists()) {
+        final bytes = await source.readAsBytes();
+        final base64Str = base64Encode(bytes);
+        final appDir = await getApplicationDocumentsDirectory();
+        final targetFile = File('${appDir.path}/avatar_$targetUid.jpg');
         await source.copy(targetFile.path);
-        await saveProfile(profile.copyWith(avatarPath: targetFile.path));
+        await saveProfile(profile.copyWith(
+          avatarPath: targetFile.path,
+          avatarBase64: base64Str,
+        ));
         return;
       }
     } catch (_) {}
     await saveProfile(profile.copyWith(avatarPath: imagePath));
+  }
+
+  @override
+  Future<void> saveAvatarBase64(String base64Data, {required String userId}) async {
+    final profile = await getProfile(userId: userId);
+    await saveProfile(profile.copyWith(avatarBase64: base64Data));
   }
 }

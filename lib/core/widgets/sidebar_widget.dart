@@ -42,7 +42,7 @@ class SidebarWidget extends StatelessWidget {
           children: [
             const SizedBox(height: 14),
 
-            // Top: "Savaira" Logo Section
+            // Top: "Ourday" Logo Section
             SvgPicture.asset(
               AssetPaths.logoFlower,
               width: 20,
@@ -54,7 +54,7 @@ class SidebarWidget extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
-                  'Savaira',
+                  'Ourday',
                   style: AppTypography.logoScript.copyWith(
                     fontSize: 19,
                     color: AppColors.primaryBlue,

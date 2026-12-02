@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../core/constants/app_users.dart';
 import '../../domain/models/task_model.dart';
 import '../../domain/repositories/task_repository.dart';
 import 'local_json_storage.dart';
@@ -120,10 +121,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_sav_health',
         goalTitle: 'Stay Healthy',
         reminderMinutes: 10,
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
       TaskItem(
         id: 'task_sav_2',
@@ -137,10 +138,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_sav_english',
         goalTitle: 'Improve English',
         reminderMinutes: 15,
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
       TaskItem(
         id: 'task_sav_3',
@@ -153,10 +154,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_sav_quran',
         goalTitle: 'Quran Recitation',
         reminderMinutes: 5,
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
       TaskItem(
         id: 'task_sav_4',
@@ -169,10 +170,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_sav_health',
         goalTitle: 'Stay Healthy',
         reminderMinutes: 0,
-        ownerUserId: 'savaira',
+        ownerUserId: AppUsers.savairaUid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'savaira',
+        updatedBy: AppUsers.savairaUid,
       ),
 
       // Ibrahim initial tasks
@@ -187,10 +188,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_ibr_arch',
         goalTitle: 'Master Software Architecture',
         reminderMinutes: 10,
-        ownerUserId: 'ibrahim',
+        ownerUserId: AppUsers.user2Uid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'ibrahim',
+        updatedBy: AppUsers.user2Uid,
       ),
       TaskItem(
         id: 'task_ibr_2',
@@ -204,10 +205,10 @@ class LocalTaskRepository implements TaskRepository {
         goalId: 'goal_ibr_fit',
         goalTitle: 'Consistency & Fitness',
         reminderMinutes: 15,
-        ownerUserId: 'ibrahim',
+        ownerUserId: AppUsers.user2Uid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'ibrahim',
+        updatedBy: AppUsers.user2Uid,
       ),
       TaskItem(
         id: 'task_ibr_3',
@@ -218,10 +219,10 @@ class LocalTaskRepository implements TaskRepository {
         iconKey: 'quran',
         isDone: false,
         reminderMinutes: 10,
-        ownerUserId: 'ibrahim',
+        ownerUserId: AppUsers.user2Uid,
         createdAt: now,
         updatedAt: now,
-        updatedBy: 'ibrahim',
+        updatedBy: AppUsers.user2Uid,
       ),
     ];
   }
