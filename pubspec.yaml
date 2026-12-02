@@ -72,7 +72,6 @@ flutter:
 
   assets:
     - assets/illustrations/
-    - assets/icons/
 
   fonts:
     - family: Nunito
