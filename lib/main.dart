@@ -41,22 +41,57 @@ Future<void> main() async {
   runApp(const ProviderScope(child: OurdayApp()));
 }
 
-class OurdayApp extends StatelessWidget {
+class OurdayApp extends ConsumerWidget {
   const OurdayApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+
+    final String stateKey;
+    final Widget rootHome;
+
+    if (!auth.isInitialized) {
+      stateKey = 'loading';
+      rootHome = const Scaffold(
+        backgroundColor: AppColors.bgGradientStart,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Ourday', style: AppTypography.logoScript),
+              SizedBox(height: 16),
+              CircularProgressIndicator(),
+            ],
+          ),
+        ),
+      );
+    } else if (!auth.isLoggedIn) {
+      stateKey = 'logged_out';
+      rootHome = const LoginScreen();
+    } else {
+      stateKey = 'user_${auth.activeUserId}';
+      rootHome = MainNavigationShellHost(activeUid: auth.activeUserId!);
+    }
+
+    // Distinct ValueKey per auth state ensures old Navigator, Overlay & routes dispose cleanly on logout/login.
     return MaterialApp(
+      key: ValueKey(stateKey),
       title: 'Ourday',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const MainNavigationShellHost(),
+      home: rootHome,
     );
   }
 }
 
 class MainNavigationShellHost extends ConsumerStatefulWidget {
-  const MainNavigationShellHost({super.key});
+  final String activeUid;
+
+  const MainNavigationShellHost({
+    super.key,
+    required this.activeUid,
+  });
 
   @override
   ConsumerState<MainNavigationShellHost> createState() =>
@@ -66,15 +101,26 @@ class MainNavigationShellHost extends ConsumerStatefulWidget {
 class _MainNavigationShellHostState
     extends ConsumerState<MainNavigationShellHost> {
   int _selectedTabIndex = 0;
-  String? _lastSyncedUserId;
   StreamSubscription<String>? _notifTapSub;
 
   @override
   void initState() {
     super.initState();
-    _notifTapSub = NotificationService.instance.onNotificationTap.listen((payload) {
+    _notifTapSub =
+        NotificationService.instance.onNotificationTap.listen((payload) {
       if (mounted) {
         _handleNotificationPayload(payload);
+      }
+    });
+    Future.microtask(() async {
+      await NotificationService.instance.requestPermissions();
+      await ref
+          .read(plannerActionsProvider)
+          .syncUserNotifications(widget.activeUid);
+      final pendingPayload =
+          NotificationService.instance.consumePendingPayload();
+      if (pendingPayload != null && mounted) {
+        _handleNotificationPayload(pendingPayload);
       }
     });
   }
@@ -108,15 +154,13 @@ class _MainNavigationShellHostState
     );
   }
 
-  String _activeUserName(String activeUid) {
-    return ref.read(profileProvider(activeUid)).valueOrNull?.displayName ??
-        AppUsers.defaultDisplayName(activeUid);
+  String _activeUserName() {
+    return ref.read(profileProvider(widget.activeUid)).valueOrNull?.displayName ??
+        AppUsers.defaultDisplayName(widget.activeUid);
   }
 
   void _openTaskDetails(dynamic task) {
-    final activeUid =
-        ref.read(authProvider).activeUserId ?? AppUsers.savairaUid;
-    final activeUserName = _activeUserName(activeUid);
+    final activeUserName = _activeUserName();
     _navigateTo(
       TaskDetailsScreen(
         task: task,
@@ -153,45 +197,9 @@ class _MainNavigationShellHostState
 
   @override
   Widget build(BuildContext context) {
-    final auth = ref.watch(authProvider);
-
-    if (!auth.isInitialized) {
-      return Scaffold(
-        backgroundColor: AppColors.bgGradientStart,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Text('Ourday', style: AppTypography.logoScript),
-              SizedBox(height: 16),
-              CircularProgressIndicator(),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (!auth.isLoggedIn) {
-      _lastSyncedUserId = null;
-      return const LoginScreen();
-    }
-
-    final activeUid = auth.activeUserId!;
     final activeDisplayName =
-        ref.watch(profileProvider(activeUid)).valueOrNull?.displayName ??
-            AppUsers.defaultDisplayName(activeUid);
-
-    if (_lastSyncedUserId != activeUid) {
-      _lastSyncedUserId = activeUid;
-      Future.microtask(() async {
-        await NotificationService.instance.requestPermissions();
-        await ref.read(plannerActionsProvider).syncUserNotifications(activeUid);
-        final pendingPayload = NotificationService.instance.consumePendingPayload();
-        if (pendingPayload != null && mounted) {
-          _handleNotificationPayload(pendingPayload);
-        }
-      });
-    }
+        ref.watch(profileProvider(widget.activeUid)).valueOrNull?.displayName ??
+            AppUsers.defaultDisplayName(widget.activeUid);
 
     final isUser2Locked = !ref.watch(user2UnlockedProvider);
 
@@ -217,13 +225,7 @@ class _MainNavigationShellHostState
                 );
               },
               onLogout: () async {
-                Navigator.of(context).popUntil((route) => route.isFirst);
                 await ref.read(authProvider.notifier).logout();
-                if (mounted) {
-                  setState(() {
-                    _selectedTabIndex = 0;
-                  });
-                }
               },
             ),
           );

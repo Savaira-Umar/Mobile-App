@@ -20,7 +20,7 @@ class FirestoreGoalRepository implements GoalRepository {
   String get _currentUid => _auth.currentUser?.uid ?? '';
 
   Stream<List<GoalItem>> watchGoals({String? ownerUserId}) {
-    Query<Map<String, dynamic>> query = _col.where('deleted', isEqualTo: false);
+    Query<Map<String, dynamic>> query = _col;
     if (ownerUserId != null) {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
     }
@@ -33,6 +33,7 @@ class FirestoreGoalRepository implements GoalRepository {
         final data = Map<String, dynamic>.from(doc.data());
         data['id'] = doc.id;
         final goal = GoalItem.fromJson(data);
+        if (goal.deleted) continue;
 
         if (!snap.metadata.hasPendingWrites && !snap.metadata.isFromCache) {
           final pending =
@@ -73,7 +74,7 @@ class FirestoreGoalRepository implements GoalRepository {
 
   @override
   Future<List<GoalItem>> getGoals({String? ownerUserId}) async {
-    Query<Map<String, dynamic>> query = _col.where('deleted', isEqualTo: false);
+    Query<Map<String, dynamic>> query = _col;
     if (ownerUserId != null) {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
     }
@@ -82,7 +83,7 @@ class FirestoreGoalRepository implements GoalRepository {
       final data = Map<String, dynamic>.from(d.data());
       data['id'] = d.id;
       return GoalItem.fromJson(data);
-    }).toList();
+    }).where((g) => !g.deleted).toList();
   }
 
   @override

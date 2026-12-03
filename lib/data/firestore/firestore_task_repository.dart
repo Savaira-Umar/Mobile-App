@@ -20,7 +20,7 @@ class FirestoreTaskRepository implements TaskRepository {
   String get _currentUid => _auth.currentUser?.uid ?? '';
 
   Stream<List<TaskItem>> watchTasks({String? ownerUserId}) {
-    Query<Map<String, dynamic>> query = _col.where('deleted', isEqualTo: false);
+    Query<Map<String, dynamic>> query = _col;
     if (ownerUserId != null) {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
     }
@@ -33,6 +33,7 @@ class FirestoreTaskRepository implements TaskRepository {
         final data = Map<String, dynamic>.from(doc.data());
         data['id'] = doc.id;
         final task = TaskItem.fromJson(data);
+        if (task.deleted) continue;
 
         // Check for offline concurrent edit conflict when remote sync settles
         if (!snap.metadata.hasPendingWrites && !snap.metadata.isFromCache) {
@@ -81,21 +82,20 @@ class FirestoreTaskRepository implements TaskRepository {
     String? goalId,
     String? ownerUserId,
   }) async {
-    Query<Map<String, dynamic>> query = _col.where('deleted', isEqualTo: false);
+    Query<Map<String, dynamic>> query = _col;
     if (ownerUserId != null) {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
-    }
-    if (date != null) {
-      query = query.where('date', isEqualTo: date);
-    }
-    if (goalId != null) {
-      query = query.where('goalId', isEqualTo: goalId);
     }
     final snap = await query.get();
     return snap.docs.map((d) {
       final data = Map<String, dynamic>.from(d.data());
       data['id'] = d.id;
       return TaskItem.fromJson(data);
+    }).where((t) {
+      if (t.deleted) return false;
+      if (date != null && t.date != date) return false;
+      if (goalId != null && t.goalId != goalId) return false;
+      return true;
     }).toList();
   }
 

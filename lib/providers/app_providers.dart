@@ -117,6 +117,21 @@ class AuthState {
   String get partnerUid => activeUserId != null
       ? AppUsers.partnerUidFor(activeUserId!)
       : AppUsers.user2Uid;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is AuthState &&
+            runtimeType == other.runtimeType &&
+            isInitialized == other.isInitialized &&
+            activeUserId == other.activeUserId &&
+            email == other.email &&
+            authError == other.authError;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(isInitialized, activeUserId, email, authError);
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {

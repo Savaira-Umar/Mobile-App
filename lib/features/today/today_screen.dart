@@ -339,6 +339,11 @@ class TodayScreen extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (tasksAsync.hasError && todayTasks.isEmpty)
+            EmptyStateWidget(
+              title: 'Sync Permission Issue',
+              message: tasksAsync.error.toString(),
+            )
           else if (todayTasks.isEmpty)
             const EmptyStateWidget(
               title: 'No tasks for today',

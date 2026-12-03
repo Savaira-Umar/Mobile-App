@@ -99,6 +99,33 @@ void main() {
     await tester.tap(find.text('Logout'));
     await tester.pumpAndSettle();
     expect(find.text('Login'), findsOneWidget);
+
+    // 9. Second Login -> Navigate -> Logout -> Third Login cycle (verifies no _dependents.isEmpty crash)
+    await tester.enterText(find.byType(TextField).at(0), 'savaira@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret123');
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savaira 😊'), findsOneWidget);
+
+    await tester.tap(find.text('Namaz'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fajr'), findsOneWidget);
+
+    await tester.tap(find.text('Today').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('S'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), 'savaira@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret123');
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    expect(find.text('Savaira 😊'), findsOneWidget);
   });
 
   testWidgets('Ourday App responsive check on S21 Ultra (1080x2400)',

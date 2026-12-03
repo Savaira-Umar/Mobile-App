@@ -113,6 +113,16 @@ class FirestoreNamazRepository implements NamazRepository {
 
     if (!snap.exists) {
       await getRecordForDate(date, ownerUserId: user);
+      final createdSnap = await ref.get();
+      final currentVersion = (createdSnap.data()?['version'] as int?) ?? 1;
+      await ref.update({
+        '$field.status': status,
+        '$field.isDone': status == 'completed',
+        'updatedAt': now,
+        'updatedBy': _currentUid,
+        'version': currentVersion + 1,
+      });
+      return;
     }
 
     final currentVersion = (snap.data()?['version'] as int?) ?? 1;
@@ -142,6 +152,16 @@ class FirestoreNamazRepository implements NamazRepository {
 
     if (!snap.exists) {
       await getRecordForDate(date, ownerUserId: user);
+      final createdSnap = await ref.get();
+      final currentVersion = (createdSnap.data()?['version'] as int?) ?? 1;
+      await ref.update({
+        '$field.status': status,
+        '$field.isDone': status == 'completed',
+        'updatedAt': now,
+        'updatedBy': _currentUid,
+        'version': currentVersion + 1,
+      });
+      return;
     }
 
     final currentVersion = (snap.data()?['version'] as int?) ?? 1;

@@ -22,15 +22,17 @@ class FirestoreCommentRepository implements CommentRepository {
   Stream<List<CommentItem>> watchComments(String taskId) {
     return _col
         .where('taskId', isEqualTo: taskId)
-        .where('deleted', isEqualTo: false)
         .snapshots(includeMetadataChanges: true)
         .map((snap) {
       FirestoreSyncHelper.instance.updateFromMetadata(snap.metadata);
-      final list = snap.docs.map((d) {
-        final data = Map<String, dynamic>.from(d.data());
-        data['id'] = d.id;
-        return CommentItem.fromJson(data);
-      }).toList();
+      final list = snap.docs
+          .map((d) {
+            final data = Map<String, dynamic>.from(d.data());
+            data['id'] = d.id;
+            return CommentItem.fromJson(data);
+          })
+          .where((c) => !c.deleted)
+          .toList();
       list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
       return list;
     });
@@ -38,15 +40,15 @@ class FirestoreCommentRepository implements CommentRepository {
 
   @override
   Future<List<CommentItem>> getComments(String taskId) async {
-    final snap = await _col
-        .where('taskId', isEqualTo: taskId)
-        .where('deleted', isEqualTo: false)
-        .get();
-    final list = snap.docs.map((d) {
-      final data = Map<String, dynamic>.from(d.data());
-      data['id'] = d.id;
-      return CommentItem.fromJson(data);
-    }).toList();
+    final snap = await _col.where('taskId', isEqualTo: taskId).get();
+    final list = snap.docs
+        .map((d) {
+          final data = Map<String, dynamic>.from(d.data());
+          data['id'] = d.id;
+          return CommentItem.fromJson(data);
+        })
+        .where((c) => !c.deleted)
+        .toList();
     list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     return list;
   }

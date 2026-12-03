@@ -94,6 +94,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
 
     final iconItem = AppIcons.getByKey(currentTask.iconKey);
     final isDone = currentTask.isDone;
+    final liveCommentsCount =
+        ref.watch(commentsProvider(currentTask.id)).valueOrNull?.length ??
+            currentTask.commentCount;
 
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
@@ -305,7 +308,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                             const Text('Comments',
                                 style: AppTypography.heading3),
                             Text(
-                              '${currentTask.commentCount} notes & reflections',
+                              '$liveCommentsCount notes & reflections',
                               style: AppTypography.caption,
                             ),
                           ],

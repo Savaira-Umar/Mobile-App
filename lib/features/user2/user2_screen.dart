@@ -354,11 +354,14 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                       ),
                     ),
                     const SizedBox(height: 1),
-                    Text(
-                      'Hello, $partnerName 💕',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.heading1.copyWith(fontSize: 20),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Hello, $partnerName 💕',
+                        maxLines: 1,
+                        style: AppTypography.heading1.copyWith(fontSize: 19),
+                      ),
                     ),
                   ],
                 ),
