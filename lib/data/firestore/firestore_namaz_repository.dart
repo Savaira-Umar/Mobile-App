@@ -97,6 +97,33 @@ class FirestoreNamazRepository implements NamazRepository {
     }
   }
 
+  Future<void> _updatePrayerFields(
+    String date,
+    String prayerKey,
+    Map<String, Object?> Function(String field) buildFields, {
+    String? ownerUserId,
+  }) async {
+    final user = ownerUserId ?? _currentUid;
+    final id = _docId(user, date);
+    final ref = _col.doc(id);
+    var snap = await ref.get();
+    final field = _normalizeKey(prayerKey);
+    final now = DateTime.now().toIso8601String();
+
+    if (!snap.exists) {
+      await getRecordForDate(date, ownerUserId: user);
+      snap = await ref.get();
+    }
+
+    final currentVersion = (snap.data()?['version'] as int?) ?? 1;
+    await ref.update({
+      ...buildFields(field),
+      'updatedAt': now,
+      'updatedBy': _currentUid,
+      'version': currentVersion + 1,
+    });
+  }
+
   @override
   Future<void> updatePrayerStatus(
     String date,
@@ -104,36 +131,15 @@ class FirestoreNamazRepository implements NamazRepository {
     String status, {
     String? ownerUserId,
   }) async {
-    final user = ownerUserId ?? _currentUid;
-    final id = _docId(user, date);
-    final ref = _col.doc(id);
-    final snap = await ref.get();
-    final field = _normalizeKey(prayerKey);
-    final now = DateTime.now().toIso8601String();
-
-    if (!snap.exists) {
-      await getRecordForDate(date, ownerUserId: user);
-      final createdSnap = await ref.get();
-      final currentVersion = (createdSnap.data()?['version'] as int?) ?? 1;
-      await ref.update({
+    await _updatePrayerFields(
+      date,
+      prayerKey,
+      (field) => {
         '$field.status': status,
         '$field.isDone': status == 'completed',
-        'updatedAt': now,
-        'updatedBy': _currentUid,
-        'version': currentVersion + 1,
-      });
-      return;
-    }
-
-    final currentVersion = (snap.data()?['version'] as int?) ?? 1;
-    // Field-level nested update
-    await ref.update({
-      '$field.status': status,
-      '$field.isDone': status == 'completed',
-      'updatedAt': now,
-      'updatedBy': _currentUid,
-      'version': currentVersion + 1,
-    });
+      },
+      ownerUserId: ownerUserId,
+    );
   }
 
   @override
@@ -143,34 +149,11 @@ class FirestoreNamazRepository implements NamazRepository {
     String newTime, {
     String? ownerUserId,
   }) async {
-    final user = ownerUserId ?? _currentUid;
-    final id = _docId(user, date);
-    final ref = _col.doc(id);
-    final snap = await ref.get();
-    final field = _normalizeKey(prayerKey);
-    final now = DateTime.now().toIso8601String();
-
-    if (!snap.exists) {
-      await getRecordForDate(date, ownerUserId: user);
-      final createdSnap = await ref.get();
-      final currentVersion = (createdSnap.data()?['version'] as int?) ?? 1;
-      await ref.update({
-        '$field.status': status,
-        '$field.isDone': status == 'completed',
-        'updatedAt': now,
-        'updatedBy': _currentUid,
-        'version': currentVersion + 1,
-      });
-      return;
-    }
-
-    final currentVersion = (snap.data()?['version'] as int?) ?? 1;
-    // Field-level nested update
-    await ref.update({
-      '$field.time': newTime,
-      'updatedAt': now,
-      'updatedBy': _currentUid,
-      'version': currentVersion + 1,
-    });
+    await _updatePrayerFields(
+      date,
+      prayerKey,
+      (field) => {'$field.time': newTime},
+      ownerUserId: ownerUserId,
+    );
   }
 }
