@@ -25,7 +25,7 @@ class FirestoreTaskRepository implements TaskRepository {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
     }
 
-    return query.snapshots(includeMetadataChanges: true).asyncMap((snap) async {
+    return query.snapshots().map((snap) {
       FirestoreSyncHelper.instance.updateFromMetadata(snap.metadata);
       final items = <TaskItem>[];
 
@@ -34,41 +34,6 @@ class FirestoreTaskRepository implements TaskRepository {
         data['id'] = doc.id;
         final task = TaskItem.fromJson(data);
         if (task.deleted) continue;
-
-        // Check for offline concurrent edit conflict when remote sync settles
-        if (!snap.metadata.hasPendingWrites && !snap.metadata.isFromCache) {
-          final pending =
-              await FirestoreSyncHelper.instance.getPendingEdit(task.id);
-          if (pending != null) {
-            if (task.updatedBy != _currentUid && !task.hasConflict) {
-              final mineMap =
-                  Map<String, dynamic>.from(pending['mine'] as Map);
-              final conflict =
-                  FirestoreSyncHelper.instance.buildConflictPayload(
-                mine: mineMap,
-                theirs: task.toJson(),
-                candidateFields: const [
-                  'title',
-                  'description',
-                  'time',
-                  'date',
-                  'isDone',
-                  'reminderMinutes',
-                  'goalId',
-                ],
-                mineUpdatedBy: _currentUid,
-                theirsUpdatedBy: task.updatedBy,
-              );
-              if (conflict != null) {
-                await doc.reference.update({'conflict': conflict});
-                items.add(task.copyWith(conflict: conflict));
-                await FirestoreSyncHelper.instance.clearPendingEdit(task.id);
-                continue;
-              }
-            }
-            await FirestoreSyncHelper.instance.clearPendingEdit(task.id);
-          }
-        }
         items.add(task);
       }
 
@@ -153,7 +118,7 @@ class FirestoreTaskRepository implements TaskRepository {
         editorUid: _currentUid,
       );
 
-      // Field-level update
+      // Field-level update (includes all v2 planning fields)
       await ref.update({
         'title': task.title,
         'description': task.description,
@@ -165,6 +130,18 @@ class FirestoreTaskRepository implements TaskRepository {
         'goalId': task.goalId,
         'goalTitle': task.goalTitle,
         'reminderMinutes': task.reminderMinutes,
+        'isDaily': task.isDaily,
+        'dailyTemplateId': task.dailyTemplateId,
+        'durationMinutes': task.durationMinutes,
+        'targetCount': task.targetCount,
+        'completedCount': task.completedCount,
+        'unitLabel': task.unitLabel,
+        'shiftedFromDate': task.shiftedFromDate,
+        'isAutoShifted': task.isAutoShifted,
+        'isSkipped': task.isSkipped,
+        'assignedByUserId': task.assignedByUserId,
+        'assignedByName': task.assignedByName,
+        'needsTimeSelection': task.needsTimeSelection,
         'updatedAt': now.toIso8601String(),
         'updatedBy': _currentUid.isNotEmpty ? _currentUid : task.updatedBy,
         'version': remote.version + 1,

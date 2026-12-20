@@ -5,8 +5,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/constants/app_users.dart';
+import '../core/constants/auto_icons.dart';
 import '../core/services/notification_service.dart';
 import '../core/utils/date_time_utils.dart';
+import '../core/utils/quantity_detector.dart';
 import '../core/widgets/sync_badge.dart';
 import '../data/firestore/firestore_comment_repository.dart';
 import '../data/firestore/firestore_goal_repository.dart';
@@ -483,19 +485,38 @@ class PlannerActions {
     await saveTask(updated);
   }
 
-  /// Records partial progress on today's task and shifts the remaining count to tomorrow.
-  Future<void> shiftRemainingQuantity(TaskItem task) async {
-    final remaining = task.remainingCount;
-    if (remaining <= 0) return;
+  /// Records partial progress on today's task and shifts the remaining count to targetDate (default tomorrow).
+  Future<void> shiftRemainingQuantity(
+    TaskItem task, {
+    int? completedCount,
+    String? targetDate,
+  }) async {
+    final target = task.targetCount ?? 0;
+    final doneCount = (completedCount ?? task.completedCount).clamp(0, target);
+    final remaining = (target - doneCount).clamp(0, target);
     final now = DateTime.now();
+
+    if (remaining <= 0) {
+      await saveTask(
+        task.copyWith(
+          completedCount: target,
+          isDone: true,
+          updatedAt: now,
+          updatedBy: task.ownerUserId,
+          version: task.version + 1,
+        ),
+      );
+      return;
+    }
+
     final baseDate = DateTimeUtils.parseStorageDate(task.date);
-    final tomorrowStr =
+    final nextDateStr = targetDate ??
         DateTimeUtils.toStorageDate(baseDate.add(const Duration(days: 1)));
 
-    // Create tomorrow's task for remaining count
+    // Create remaining task on the chosen date
     final nextTask = task.copyWith(
       id: 'task_${now.millisecondsSinceEpoch}_rem',
-      date: tomorrowStr,
+      date: nextDateStr,
       targetCount: remaining,
       completedCount: 0,
       isDone: false,
@@ -508,9 +529,10 @@ class PlannerActions {
     );
     await saveTask(nextTask);
 
-    // Lock today's task at its completed progress so user sees it done/recorded
+    // Record today's completed portion and mark done so it leaves today's pending list
     final updatedToday = task.copyWith(
-      targetCount: task.completedCount,
+      targetCount: doneCount,
+      completedCount: doneCount,
       isDone: true,
       updatedAt: now,
       version: task.version + 1,
@@ -599,21 +621,27 @@ class PlannerActions {
     int? durationMinutes,
     int? targetCount,
     String? unitLabel,
-    String iconKey = 'task',
+    String? iconKey,
   }) async {
     final now = DateTime.now();
+    final detectedQty = targetCount == null
+        ? QuantityDetector.detectFromTitle(title)
+        : null;
+    final detectedDur = durationMinutes ?? QuantityDetector.detectDurationMinutes(title);
+    final resolvedIcon = iconKey ?? AutoIcons.matchTitle(title);
+
     final task = TaskItem(
       id: 'task_assign_${now.millisecondsSinceEpoch}',
       title: title.trim(),
       description: description.trim(),
       time: '09:00 AM',
       date: date,
-      iconKey: iconKey,
+      iconKey: resolvedIcon,
       isDone: false,
-      durationMinutes: durationMinutes,
-      targetCount: targetCount,
+      durationMinutes: detectedDur,
+      targetCount: targetCount ?? detectedQty?.count,
       completedCount: 0,
-      unitLabel: unitLabel,
+      unitLabel: unitLabel ?? detectedQty?.unit,
       assignedByUserId: fromUserId,
       assignedByName: fromUserName,
       needsTimeSelection: true,

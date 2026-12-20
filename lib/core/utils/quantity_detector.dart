@@ -7,7 +7,7 @@ class DetectedQuantity {
 
 class QuantityDetector {
   static final RegExp _pattern = RegExp(
-    r'\b(\d+)\s*(glasses?|glass|cups?|cup|bottles?|bottle|liters?|litres?|l|pages?|page|chapters?|chapter|reps?|rep|sets?|set|steps?|step|pushups?|squats?|rounds?|times?|x|km|miles?|tasks?|emails?|calls?|rakat|rakats|parah|sipara)\b',
+    r'\b(\d+)\s*(glasses?|glass|cups?|cup|bottles?|bottle|liters?|litres?|l|pages?|page|chapters?|chapter|reps?|rep|sets?|set|steps?|step|pushups?|squats?|rounds?|times?|x|km|miles?|tasks?|emails?|calls?|rakat|rakats|parah|sipara|certificates?|assignments?|lectures?|videos?|modules?|lessons?|topics?|slides?|questions?|problems?|hours?|hrs?|hr)\b',
     caseSensitive: false,
   );
 

@@ -69,8 +69,6 @@ class TaskCard extends StatelessWidget {
   });
 
   bool get _hasQuantity => targetCount != null && targetCount! > 0;
-  int get _remaining =>
-      _hasQuantity ? (targetCount! - completedCount).clamp(0, targetCount!) : 0;
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +177,14 @@ class TaskCard extends StatelessWidget {
                                   bg: const Color(0xFFEEF2FF),
                                   fg: const Color(0xFF3F51B5),
                                 ),
+                              if (_hasQuantity)
+                                _SmallBadge(
+                                  text: unitLabel != null && unitLabel!.isNotEmpty
+                                      ? '$targetCount $unitLabel'
+                                      : '×$targetCount',
+                                  bg: const Color(0xFFE3F2FD),
+                                  fg: AppColors.primaryBlueDark,
+                                ),
                               if (isDaily)
                                 const _SmallBadge(
                                   text: 'Daily',
@@ -267,129 +273,34 @@ class TaskCard extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
 
-                    // Status Check Circle (✓)
+                    // Status Check Button (✓) — always clearly shows Tick icon
                     GestureDetector(
                       onTap: onToggleDone,
                       behavior: HitTestBehavior.opaque,
                       child: Container(
-                        width: 32,
-                        height: 32,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
-                          color: isDone ? AppColors.doneGreen : Colors.transparent,
+                          color: isDone
+                              ? AppColors.doneGreen
+                              : AppColors.doneGreenLight.withValues(alpha: 0.7),
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: isDone
                                 ? AppColors.doneGreen
-                                : (isDue ? AppColors.dueRed : AppColors.circleOutline),
-                            width: 2,
+                                : AppColors.doneGreen.withValues(alpha: 0.7),
+                            width: 1.5,
                           ),
                         ),
-                        child: isDone
-                            ? const Icon(
-                                Icons.check_rounded,
-                                size: 18,
-                                color: Colors.white,
-                              )
-                            : null,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 17,
+                          color: isDone ? Colors.white : AppColors.doneGreenDark,
+                        ),
                       ),
                     ),
                   ],
                 ),
-
-                // Quantity Counter Row (e.g., 3 / 5 glass)
-                if (_hasQuantity) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgGradientStart.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: (completedCount / targetCount!)
-                                      .clamp(0.0, 1.0),
-                                  minHeight: 7,
-                                  backgroundColor:
-                                      AppColors.borderSubtle.withValues(alpha: 0.7),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    isDone
-                                        ? AppColors.doneGreen
-                                        : AppColors.primaryBlue,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              '$completedCount / $targetCount${unitLabel != null && unitLabel!.isNotEmpty ? ' $unitLabel' : ''}',
-                              style: AppTypography.caption.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 11.5,
-                                color: AppColors.textNavy,
-                              ),
-                            ),
-                            if (onUpdateCount != null) ...[
-                              const SizedBox(width: 8),
-                              _CountBtn(
-                                icon: Icons.remove_rounded,
-                                onTap: completedCount > 0
-                                    ? () => onUpdateCount!(completedCount - 1)
-                                    : null,
-                              ),
-                              const SizedBox(width: 4),
-                              _CountBtn(
-                                icon: Icons.add_rounded,
-                                onTap: completedCount < targetCount!
-                                    ? () => onUpdateCount!(completedCount + 1)
-                                    : null,
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (onShiftRemaining != null &&
-                            completedCount > 0 &&
-                            _remaining > 0) ...[
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: GestureDetector(
-                              onTap: onShiftRemaining,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF3E0),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  'Shift $_remaining to next day →',
-                                  style: AppTypography.caption.copyWith(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFFE65100),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -420,35 +331,6 @@ class _SmallBadge extends StatelessWidget {
           fontSize: 9.5,
           fontWeight: FontWeight.w700,
           color: fg,
-        ),
-      ),
-    );
-  }
-}
-
-class _CountBtn extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  const _CountBtn({required this.icon, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          color: enabled ? AppColors.primaryBlue : AppColors.borderSubtle,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Icon(
-          icon,
-          size: 15,
-          color: enabled ? Colors.white : AppColors.textMuted,
         ),
       ),
     );

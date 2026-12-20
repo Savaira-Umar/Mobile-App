@@ -978,26 +978,29 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
               onPressed: () async {
                 final title = titleCtrl.text.trim();
                 if (title.isEmpty) return;
-                await ref.read(plannerActionsProvider).assignTaskToPartner(
-                      fromUserId: fromUserId,
-                      fromUserName: fromUserName,
-                      toUserId: toUserId,
-                      title: title,
-                      description: descCtrl.text.trim(),
-                      date: DateTimeUtils.toStorageDate(selectedDate),
-                      durationMinutes: durationMinutes,
+                try {
+                  await ref.read(plannerActionsProvider).assignTaskToPartner(
+                        fromUserId: fromUserId,
+                        fromUserName: fromUserName,
+                        toUserId: toUserId,
+                        title: title,
+                        description: descCtrl.text.trim(),
+                        date: DateTimeUtils.toStorageDate(selectedDate),
+                        durationMinutes: durationMinutes,
+                      );
+                  if (!ctx.mounted) return;
+                  Navigator.of(ctx).pop();
+                } catch (e) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx)
+                    ..clearSnackBars()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to assign task: $e'),
+                        backgroundColor: AppColors.dueRedDark,
+                      ),
                     );
-                if (!ctx.mounted) return;
-                Navigator.of(ctx).pop();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context)
-                  ..clearSnackBars()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Text('Task assigned to $partnerName!'),
-                      backgroundColor: AppColors.primaryBlueDark,
-                    ),
-                  );
+                }
               },
               child: const Text('Assign'),
             ),

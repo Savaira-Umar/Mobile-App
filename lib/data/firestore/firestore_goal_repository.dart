@@ -25,7 +25,7 @@ class FirestoreGoalRepository implements GoalRepository {
       query = query.where('ownerUserId', isEqualTo: ownerUserId);
     }
 
-    return query.snapshots(includeMetadataChanges: true).asyncMap((snap) async {
+    return query.snapshots().map((snap) {
       FirestoreSyncHelper.instance.updateFromMetadata(snap.metadata);
       final goals = <GoalItem>[];
 
@@ -34,37 +34,6 @@ class FirestoreGoalRepository implements GoalRepository {
         data['id'] = doc.id;
         final goal = GoalItem.fromJson(data);
         if (goal.deleted) continue;
-
-        if (!snap.metadata.hasPendingWrites && !snap.metadata.isFromCache) {
-          final pending =
-              await FirestoreSyncHelper.instance.getPendingEdit(goal.id);
-          if (pending != null) {
-            if (goal.updatedBy != _currentUid && !goal.hasConflict) {
-              final mineMap =
-                  Map<String, dynamic>.from(pending['mine'] as Map);
-              final conflict =
-                  FirestoreSyncHelper.instance.buildConflictPayload(
-                mine: mineMap,
-                theirs: goal.toJson(),
-                candidateFields: const [
-                  'title',
-                  'description',
-                  'targetDate',
-                  'iconKey',
-                ],
-                mineUpdatedBy: _currentUid,
-                theirsUpdatedBy: goal.updatedBy,
-              );
-              if (conflict != null) {
-                await doc.reference.update({'conflict': conflict});
-                goals.add(goal.copyWith(conflict: conflict));
-                await FirestoreSyncHelper.instance.clearPendingEdit(goal.id);
-                continue;
-              }
-            }
-            await FirestoreSyncHelper.instance.clearPendingEdit(goal.id);
-          }
-        }
         goals.add(goal);
       }
 

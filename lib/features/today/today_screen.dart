@@ -17,6 +17,7 @@ import '../../core/widgets/conflict_card.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/progress_bar.dart';
 import '../../core/widgets/progress_ring.dart';
+import '../../core/widgets/quantity_done_sheet.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/sync_badge.dart';
 import '../../core/widgets/task_card.dart';
@@ -52,6 +53,7 @@ class TodayScreen extends ConsumerStatefulWidget {
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
   bool _didRunDailyPrep = false;
+  bool _showCompleted = false;
 
   @override
   void initState() {
@@ -70,20 +72,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final actions = ref.read(plannerActionsProvider);
     try {
       await actions.ensureDailyInstancesForDate(activeUserId, todayKey);
-      final shiftedCount = await actions.autoRolloverMissedTasks(activeUserId);
-      if (shiftedCount > 0 && mounted) {
-        ScaffoldMessenger.of(context)
-          ..clearSnackBars()
-          ..showSnackBar(
-            SnackBar(
-              duration: const Duration(seconds: 3),
-              content: Text(
-                '$shiftedCount unfinished task${shiftedCount > 1 ? 's' : ''} auto-shifted to today.',
-              ),
-              backgroundColor: AppColors.primaryBlueDark,
-            ),
-          );
-      }
+      await actions.autoRolloverMissedTasks(activeUserId);
     } catch (_) {}
   }
 
@@ -98,39 +87,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     if (result.action == TaskCrossAction.delete) {
       await actions.deleteTask(task);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 3),
-            content: Text('Deleted "${task.title}"'),
-            backgroundColor: AppColors.textNavy,
-            action: SnackBarAction(
-              label: 'Undo',
-              textColor: AppColors.primaryBlueLight,
-              onPressed: () => actions.saveTask(task.copyWith(deleted: false)),
-            ),
-          ),
-        );
     } else if (result.targetDate != null) {
       await actions.shiftTaskToDate(task, result.targetDate!);
-      if (!context.mounted) return;
-      final label = DateTimeUtils.formatDisplayDate(result.targetDate!);
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 3),
-            content: Text('Shifted to $label'),
-            backgroundColor: AppColors.primaryBlueDark,
-            action: SnackBarAction(
-              label: 'Undo',
-              textColor: Colors.white,
-              onPressed: () => actions.saveTask(task),
-            ),
-          ),
-        );
     }
   }
 
@@ -190,10 +148,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     final allTasks = tasksAsync.valueOrNull ?? [];
     final todayTasks = allTasks.where((t) => t.date == todayKey).toList();
-    final dailyMustDoTasks = todayTasks.where((t) => t.isDaily).toList();
-    final regularTodayTasks = todayTasks.where((t) => !t.isDaily).toList();
+    final dailyMustDoTasks =
+        todayTasks.where((t) => t.isDaily && !t.isDone).toList();
+    final regularTodayTasks =
+        todayTasks.where((t) => !t.isDaily && !t.isDone).toList();
+    final completedTodayTasks = todayTasks.where((t) => t.isDone).toList();
 
-    final completedCount = todayTasks.where((t) => t.isDone).length;
+    final completedCount = completedTodayTasks.length;
     final totalCount = todayTasks.length;
     final progress = totalCount > 0 ? (completedCount / totalCount) : 0.0;
     final totalPlannedMinutes = todayTasks.fold<int>(
@@ -475,15 +436,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               title: 'Sync Permission Issue',
               message: tasksAsync.error.toString(),
             )
-          else if (regularTodayTasks.isEmpty && dailyMustDoTasks.isEmpty)
+          else if (regularTodayTasks.isEmpty &&
+              dailyMustDoTasks.isEmpty &&
+              completedTodayTasks.isEmpty)
             const EmptyStateWidget(
               title: 'No tasks for today',
               message: 'Tap "+ Add Task" below to plan your day.',
             )
           else if (regularTodayTasks.isEmpty)
             const EmptyStateWidget(
-              title: 'All caught up on extra tasks',
-              message: 'Your Daily Must-Do items are shown above.',
+              title: 'All pending tasks done!',
+              message: 'Great job — completed items are tucked below.',
             )
           else
             ...regularTodayTasks.map((task) => _buildTaskTile(
@@ -491,6 +454,44 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   task,
                   displayName,
                 )),
+
+          // Collapsible Completed section (keeps main list clean and short)
+          if (completedTodayTasks.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () => setState(() => _showCompleted = !_showCompleted),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Completed (${completedTodayTasks.length})',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: AppColors.doneGreenDark,
+                      ),
+                    ),
+                    Icon(
+                      _showCompleted
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.doneGreenDark,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_showCompleted)
+              ...completedTodayTasks.map((task) => _buildTaskTile(
+                    context,
+                    task,
+                    displayName,
+                  )),
+          ],
 
           const SizedBox(height: 14),
 
@@ -576,9 +577,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     String displayName,
   ) {
     final iconItem = AppIcons.getByKey(task.iconKey);
-    final liveComments =
-        ref.watch(commentsProvider(task.id)).valueOrNull?.length ??
-            task.commentCount;
     final actions = ref.read(plannerActionsProvider);
 
     return Column(
@@ -610,34 +608,36 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           targetCount: task.targetCount,
           completedCount: task.completedCount,
           unitLabel: task.unitLabel,
-          commentCount: liveComments,
+          commentCount: task.commentCount,
           ownerLabel: displayName,
           onTap: () => onOpenTaskDetails(task),
-          onToggleDone: () => actions.toggleTaskDone(task),
+          onToggleDone: () => _handleTickTap(context, task),
           onCrossTap: () => _handleCrossTap(context, task),
           onCommentTap: () => onOpenComments?.call(task),
-          onUpdateCount: task.hasQuantity
-              ? (val) => actions.updateTaskCount(task, val)
-              : null,
-          onShiftRemaining: task.hasQuantity
-              ? () async {
-                  await actions.shiftRemainingQuantity(task);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context)
-                    ..clearSnackBars()
-                    ..showSnackBar(
-                      SnackBar(
-                        duration: const Duration(seconds: 2),
-                        content: Text(
-                          'Shifted ${task.remainingCount} remaining to tomorrow.',
-                        ),
-                        backgroundColor: AppColors.primaryBlueDark,
-                      ),
-                    );
-                }
-              : null,
         ),
       ],
     );
+  }
+
+  Future<void> _handleTickTap(BuildContext context, TaskItem task) async {
+    final actions = ref.read(plannerActionsProvider);
+    if (!task.isDone && task.hasQuantity) {
+      final result = await QuantityDoneSheet.show(
+        context,
+        taskTitle: task.title,
+        currentDate: task.date,
+        targetCount: task.targetCount!,
+        initialCompleted: task.completedCount,
+        unitLabel: task.unitLabel,
+      );
+      if (result == null) return;
+      await actions.shiftRemainingQuantity(
+        task,
+        completedCount: result.completedCount,
+        targetDate: result.remainingTargetDate,
+      );
+      return;
+    }
+    await actions.toggleTaskDone(task);
   }
 }
