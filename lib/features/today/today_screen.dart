@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
+import '../../core/utils/quantity_detector.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/conflict_card.dart';
 import '../../core/widgets/empty_state.dart';
@@ -19,10 +20,11 @@ import '../../core/widgets/progress_ring.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/sync_badge.dart';
 import '../../core/widgets/task_card.dart';
+import '../../core/widgets/task_cross_sheet.dart';
 import '../../domain/models/task_model.dart';
 import '../../providers/app_providers.dart';
 
-class TodayScreen extends ConsumerWidget {
+class TodayScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenNotifications;
   final VoidCallback onOpenProfile;
   final VoidCallback onViewAllTasks;
@@ -43,6 +45,103 @@ class TodayScreen extends ConsumerWidget {
     required this.onOpenNightReview,
     this.onOpenComments,
   });
+
+  @override
+  ConsumerState<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends ConsumerState<TodayScreen> {
+  bool _didRunDailyPrep = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _runDailyPrepOnce();
+    });
+  }
+
+  Future<void> _runDailyPrepOnce() async {
+    if (_didRunDailyPrep || !mounted) return;
+    _didRunDailyPrep = true;
+    final activeUserId = ref.read(authProvider).activeUserId;
+    if (activeUserId == null) return;
+    final todayKey = DateTimeUtils.todayStorageDate();
+    final actions = ref.read(plannerActionsProvider);
+    try {
+      await actions.ensureDailyInstancesForDate(activeUserId, todayKey);
+      final shiftedCount = await actions.autoRolloverMissedTasks(activeUserId);
+      if (shiftedCount > 0 && mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 3),
+              content: Text(
+                '$shiftedCount unfinished task${shiftedCount > 1 ? 's' : ''} auto-shifted to today.',
+              ),
+              backgroundColor: AppColors.primaryBlueDark,
+            ),
+          );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _handleCrossTap(BuildContext context, TaskItem task) async {
+    final result = await TaskCrossSheet.show(
+      context,
+      taskTitle: task.title,
+      currentDate: task.date,
+    );
+    if (result == null || !mounted) return;
+    final actions = ref.read(plannerActionsProvider);
+
+    if (result.action == TaskCrossAction.delete) {
+      await actions.deleteTask(task);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text('Deleted "${task.title}"'),
+            backgroundColor: AppColors.textNavy,
+            action: SnackBarAction(
+              label: 'Undo',
+              textColor: AppColors.primaryBlueLight,
+              onPressed: () => actions.saveTask(task.copyWith(deleted: false)),
+            ),
+          ),
+        );
+    } else if (result.targetDate != null) {
+      await actions.shiftTaskToDate(task, result.targetDate!);
+      if (!context.mounted) return;
+      final label = DateTimeUtils.formatDisplayDate(result.targetDate!);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text('Shifted to $label'),
+            backgroundColor: AppColors.primaryBlueDark,
+            action: SnackBarAction(
+              label: 'Undo',
+              textColor: Colors.white,
+              onPressed: () => actions.saveTask(task),
+            ),
+          ),
+        );
+    }
+  }
+
+  VoidCallback get onOpenNotifications => widget.onOpenNotifications;
+  VoidCallback get onOpenProfile => widget.onOpenProfile;
+  VoidCallback get onViewAllTasks => widget.onViewAllTasks;
+  VoidCallback get onOpenWeeklyPlan => widget.onOpenWeeklyPlan;
+  ValueChanged<TaskItem> get onOpenTaskDetails => widget.onOpenTaskDetails;
+  VoidCallback get onAddTask => widget.onAddTask;
+  VoidCallback get onOpenNightReview => widget.onOpenNightReview;
+  ValueChanged<TaskItem>? get onOpenComments => widget.onOpenComments;
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
@@ -70,7 +169,7 @@ class TodayScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final activeUserId = auth.activeUserId ?? AppUsers.savairaUid;
     final profileAsync = ref.watch(profileProvider(activeUserId));
@@ -91,9 +190,16 @@ class TodayScreen extends ConsumerWidget {
 
     final allTasks = tasksAsync.valueOrNull ?? [];
     final todayTasks = allTasks.where((t) => t.date == todayKey).toList();
+    final dailyMustDoTasks = todayTasks.where((t) => t.isDaily).toList();
+    final regularTodayTasks = todayTasks.where((t) => !t.isDaily).toList();
+
     final completedCount = todayTasks.where((t) => t.isDone).length;
     final totalCount = todayTasks.length;
     final progress = totalCount > 0 ? (completedCount / totalCount) : 0.0;
+    final totalPlannedMinutes = todayTasks.fold<int>(
+      0,
+      (sum, t) => sum + (t.durationMinutes ?? 0),
+    );
 
     return SafeArea(
       child: ListView(
@@ -309,6 +415,17 @@ class TodayScreen extends ConsumerWidget {
                         '$completedCount of $totalCount tasks completed',
                         style: AppTypography.bodyMuted.copyWith(fontSize: 12),
                       ),
+                      if (totalPlannedMinutes > 0) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Planned: ${QuantityDetector.formatDuration(totalPlannedMinutes)}',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF3F51B5),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       AppProgressBar(
                         progress: progress,
@@ -324,6 +441,20 @@ class TodayScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: 20),
+
+          // Daily Must-Do Section (separate from regular tasks)
+          if (dailyMustDoTasks.isNotEmpty) ...[
+            const SectionHeader(
+              title: 'Daily Must-Do',
+            ),
+            const SizedBox(height: 8),
+            ...dailyMustDoTasks.map((task) => _buildTaskTile(
+                  context,
+                  task,
+                  displayName,
+                )),
+            const SizedBox(height: 12),
+          ],
 
           // Today's Tasks Section Header
           SectionHeader(
@@ -344,51 +475,22 @@ class TodayScreen extends ConsumerWidget {
               title: 'Sync Permission Issue',
               message: tasksAsync.error.toString(),
             )
-          else if (todayTasks.isEmpty)
+          else if (regularTodayTasks.isEmpty && dailyMustDoTasks.isEmpty)
             const EmptyStateWidget(
               title: 'No tasks for today',
               message: 'Tap "+ Add Task" below to plan your day.',
             )
+          else if (regularTodayTasks.isEmpty)
+            const EmptyStateWidget(
+              title: 'All caught up on extra tasks',
+              message: 'Your Daily Must-Do items are shown above.',
+            )
           else
-            ...todayTasks.map((task) {
-              final iconItem = AppIcons.getByKey(task.iconKey);
-              final liveComments =
-                  ref.watch(commentsProvider(task.id)).valueOrNull?.length ??
-                      task.commentCount;
-
-              return Column(
-                children: [
-                  if (task.hasConflict)
-                    ConflictCard(
-                      itemTitle: task.title,
-                      summaryText:
-                          'Edited on two devices while offline. Choose which version to keep:',
-                      onKeepMine: () => ref
-                          .read(plannerActionsProvider)
-                          .resolveTaskConflict(task, keepMine: true),
-                      onKeepTheirs: () => ref
-                          .read(plannerActionsProvider)
-                          .resolveTaskConflict(task, keepMine: false),
-                    ),
-                  TaskCard(
-                    title: task.title,
-                    description: task.description,
-                    time: task.time,
-                    icon: iconItem.icon,
-                    iconBg: iconItem.bg,
-                    iconFg: iconItem.fg,
-                    isDone: task.isDone,
-                    isDue: task.isDue,
-                    commentCount: liveComments,
-                    ownerLabel: displayName,
-                    onTap: () => onOpenTaskDetails(task),
-                    onToggleDone: () =>
-                        ref.read(plannerActionsProvider).toggleTaskDone(task),
-                    onCommentTap: () => onOpenComments?.call(task),
-                  ),
-                ],
-              );
-            }),
+            ...regularTodayTasks.map((task) => _buildTaskTile(
+                  context,
+                  task,
+                  displayName,
+                )),
 
           const SizedBox(height: 14),
 
@@ -465,6 +567,77 @@ class TodayScreen extends ConsumerWidget {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+
+  Widget _buildTaskTile(
+    BuildContext context,
+    TaskItem task,
+    String displayName,
+  ) {
+    final iconItem = AppIcons.getByKey(task.iconKey);
+    final liveComments =
+        ref.watch(commentsProvider(task.id)).valueOrNull?.length ??
+            task.commentCount;
+    final actions = ref.read(plannerActionsProvider);
+
+    return Column(
+      children: [
+        if (task.hasConflict)
+          ConflictCard(
+            itemTitle: task.title,
+            summaryText:
+                'Edited on two devices while offline. Choose which version to keep:',
+            onKeepMine: () => actions.resolveTaskConflict(task, keepMine: true),
+            onKeepTheirs: () =>
+                actions.resolveTaskConflict(task, keepMine: false),
+          ),
+        TaskCard(
+          title: task.title,
+          description: task.description,
+          time: task.time,
+          icon: iconItem.icon,
+          iconBg: iconItem.bg,
+          iconFg: iconItem.fg,
+          isDone: task.isDone,
+          isDue: task.isDue,
+          isDaily: task.isDaily,
+          isShifted: task.isShifted,
+          isAutoShifted: task.isAutoShifted,
+          needsTimeSelection: task.needsTimeSelection,
+          assignedByLabel: task.assignedByName,
+          durationMinutes: task.durationMinutes,
+          targetCount: task.targetCount,
+          completedCount: task.completedCount,
+          unitLabel: task.unitLabel,
+          commentCount: liveComments,
+          ownerLabel: displayName,
+          onTap: () => onOpenTaskDetails(task),
+          onToggleDone: () => actions.toggleTaskDone(task),
+          onCrossTap: () => _handleCrossTap(context, task),
+          onCommentTap: () => onOpenComments?.call(task),
+          onUpdateCount: task.hasQuantity
+              ? (val) => actions.updateTaskCount(task, val)
+              : null,
+          onShiftRemaining: task.hasQuantity
+              ? () async {
+                  await actions.shiftRemainingQuantity(task);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..clearSnackBars()
+                    ..showSnackBar(
+                      SnackBar(
+                        duration: const Duration(seconds: 2),
+                        content: Text(
+                          'Shifted ${task.remainingCount} remaining to tomorrow.',
+                        ),
+                        backgroundColor: AppColors.primaryBlueDark,
+                      ),
+                    );
+                }
+              : null,
+        ),
+      ],
     );
   }
 }

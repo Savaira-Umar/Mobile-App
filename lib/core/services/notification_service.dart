@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../../domain/models/task_model.dart';
 import '../../domain/models/user_settings_model.dart';
@@ -23,6 +23,7 @@ class NotificationService {
 
   String? _pendingInitialPayload;
   bool _initialized = false;
+  Future<void>? _initFuture;
 
   static const int _morningSummaryId = 900001;
   static const int _nightReviewId = 900002;
@@ -32,6 +33,15 @@ class NotificationService {
 
   Future<void> init() async {
     if (_initialized || disableInTests) return;
+    if (_initFuture != null) {
+      await _initFuture;
+      return;
+    }
+    _initFuture = _doInit();
+    await _initFuture;
+  }
+
+  Future<void> _doInit() async {
 
     try {
       tz_data.initializeTimeZones();
@@ -390,6 +400,36 @@ class NotificationService {
           : 'Reminders are active (${settings.customRingtone}).',
       notificationDetails: details,
       payload: 'today',
+    );
+  }
+
+  Future<void> showInstantNotification({
+    required int id,
+    required String title,
+    required String body,
+    String payload = 'today',
+  }) async {
+    if (disableInTests) return;
+    await init();
+    if (!_initialized) return;
+
+    const androidDetails = AndroidNotificationDetails(
+      'ourday_social_channel',
+      'Messages & Assigned Tasks',
+      channelDescription: 'Alerts for direct messages and assigned tasks',
+      importance: Importance.high,
+      priority: Priority.high,
+    );
+    const darwinDetails = DarwinNotificationDetails();
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(
+        android: androidDetails,
+        iOS: darwinDetails,
+      ),
+      payload: payload,
     );
   }
 }

@@ -13,10 +13,12 @@ import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/icon_tile.dart';
 import '../../core/widgets/prayer_card.dart';
+import '../../core/widgets/profile_image_viewer.dart';
 import '../../core/widgets/progress_bar.dart';
 import '../../core/widgets/progress_ring.dart';
 import '../../domain/models/namaz_model.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/direct_message_provider.dart';
 import '../today/comments_bottom_sheet.dart';
 
 class User2Screen extends ConsumerStatefulWidget {
@@ -35,13 +37,15 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
   int _failedAttempts = 0;
   bool _isLockedOut = false;
 
-  // Tabs inside Unlocked User 2 space: 0 = Today, 1 = Goals, 2 = Namaz
+  // Tabs inside Unlocked User 2 space: 0 = Today, 1 = Goals, 2 = Namaz, 3 = Chat
   int _currentTab = 0;
+  final _messageController = TextEditingController();
 
   @override
   void dispose() {
     _nameController.dispose();
     _pinController.dispose();
+    _messageController.dispose();
     super.dispose();
   }
 
@@ -322,24 +326,39 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
-          // Header with Partner Avatar + Hello <Real Name> + Lock button
+          // Header with Zoomable Partner Avatar + Hello <Real Name> + Assign + Lock
           Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.user2PinkLight,
-                backgroundImage: partnerAvatarImg,
-                child: partnerAvatarImg == null
-                    ? Text(
-                        partnerName.isNotEmpty
-                            ? partnerName[0].toUpperCase()
-                            : 'U',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.user2Pink,
-                        ),
-                      )
-                    : null,
+              GestureDetector(
+                onTap: () {
+                  if (partnerAvatarImg != null) {
+                    ProfileImageViewer.show(
+                      context,
+                      imageProvider: partnerAvatarImg,
+                      title: partnerName,
+                      heroTag: 'partner_avatar_$partnerUid',
+                    );
+                  }
+                },
+                child: Hero(
+                  tag: 'partner_avatar_$partnerUid',
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: AppColors.user2PinkLight,
+                    backgroundImage: partnerAvatarImg,
+                    child: partnerAvatarImg == null
+                        ? Text(
+                            partnerName.isNotEmpty
+                                ? partnerName[0].toUpperCase()
+                                : 'U',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.user2Pink,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -347,7 +366,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'View-Only Space',
+                      'Partner Space',
                       style: AppTypography.caption.copyWith(
                         color: AppColors.user2Pink,
                         fontWeight: FontWeight.w700,
@@ -367,6 +386,19 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                 ),
               ),
               IconButton(
+                icon: const Icon(
+                  Icons.add_task_rounded,
+                  color: AppColors.primaryBlue,
+                ),
+                tooltip: 'Assign Task to $partnerName',
+                onPressed: () => _showAssignTaskDialog(
+                  fromUserId: activeUid,
+                  fromUserName: activeUserName,
+                  toUserId: partnerUid,
+                  partnerName: partnerName,
+                ),
+              ),
+              IconButton(
                 icon:
                     const Icon(Icons.lock_rounded, color: AppColors.primaryBlue),
                 tooltip: 'Lock User 2 Space',
@@ -377,7 +409,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
 
           const SizedBox(height: 14),
 
-          // Segmented Control: Today / Goals / Namaz
+          // Segmented Control: Today / Goals / Namaz / Chat
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
@@ -392,6 +424,7 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
                 _buildSegmentTab('Today', 0),
                 _buildSegmentTab('Goals', 1),
                 _buildSegmentTab('Namaz', 2),
+                _buildSegmentTab('Chat', 3),
               ],
             ),
           ),
@@ -402,6 +435,8 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
             _buildUser2Today(partnerUid, partnerName, activeUserName),
           if (_currentTab == 1) _buildUser2Goals(partnerUid, partnerName),
           if (_currentTab == 2) _buildUser2Namaz(partnerUid, partnerName),
+          if (_currentTab == 3)
+            _buildDirectChat(activeUid, activeUserName, partnerUid, partnerName),
 
           const SizedBox(height: 24),
         ],
@@ -842,5 +877,277 @@ class _User2ScreenState extends ConsumerState<User2Screen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showAssignTaskDialog({
+    required String fromUserId,
+    required String fromUserName,
+    required String toUserId,
+    required String partnerName,
+  }) async {
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    DateTime selectedDate = DateTime.now();
+    int? durationMinutes;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('Assign Task to $partnerName'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Task Title',
+                    hintText: 'e.g. Complete report',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (optional)',
+                    hintText: 'Any details...',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Date: ${DateTimeUtils.formatDisplayDate(DateTimeUtils.toStorageDate(selectedDate))}',
+                  style: AppTypography.caption.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textNavy,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: selectedDate,
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (picked != null) {
+                      setDialogState(() => selectedDate = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  label: const Text('Change Date'),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$partnerName will pick their own time.',
+                  style: AppTypography.bodyMuted.copyWith(fontSize: 11.5),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in const <String, int>{
+                      '20m': 20,
+                      '30m': 30,
+                      '1h': 60,
+                      '2h': 120,
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(entry.key),
+                        selected: durationMinutes == entry.value,
+                        onSelected: (sel) => setDialogState(
+                          () => durationMinutes = sel ? entry.value : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final title = titleCtrl.text.trim();
+                if (title.isEmpty) return;
+                await ref.read(plannerActionsProvider).assignTaskToPartner(
+                      fromUserId: fromUserId,
+                      fromUserName: fromUserName,
+                      toUserId: toUserId,
+                      title: title,
+                      description: descCtrl.text.trim(),
+                      date: DateTimeUtils.toStorageDate(selectedDate),
+                      durationMinutes: durationMinutes,
+                    );
+                if (!ctx.mounted) return;
+                Navigator.of(ctx).pop();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text('Task assigned to $partnerName!'),
+                      backgroundColor: AppColors.primaryBlueDark,
+                    ),
+                  );
+              },
+              child: const Text('Assign'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  Widget _buildDirectChat(
+    String activeUid,
+    String activeUserName,
+    String partnerUid,
+    String partnerName,
+  ) {
+    final messagesAsync = ref.watch(directMessagesProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          constraints: const BoxConstraints(minHeight: 240, maxHeight: 380),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.cardWhite,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: AppColors.borderSubtle.withValues(alpha: 0.7),
+            ),
+          ),
+          child: messagesAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => EmptyStateWidget(
+              title: 'Chat unavailable',
+              message: err.toString(),
+            ),
+            data: (messages) {
+              if (messages.isEmpty) {
+                return Center(
+                  child: Text(
+                    'No messages yet. Say hi to $partnerName!',
+                    style: AppTypography.bodyMuted,
+                    textAlign: TextAlign.center,
+                  ),
+                );
+              }
+              return ListView.builder(
+                shrinkWrap: true,
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final msg = messages[index];
+                  final isMe = msg.senderUserId == activeUid;
+                  return Align(
+                    alignment:
+                        isMe ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      decoration: BoxDecoration(
+                        color: isMe
+                            ? AppColors.primaryBlue
+                            : AppColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!isMe)
+                            Text(
+                              msg.senderName,
+                              style: AppTypography.caption.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.user2Pink,
+                              ),
+                            ),
+                          Text(
+                            msg.text,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: isMe ? Colors.white : AppColors.textNavy,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _messageController,
+                textInputAction: TextInputAction.send,
+                decoration: InputDecoration(
+                  hintText: 'Message $partnerName...',
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                ),
+                onSubmitted: (_) => _sendDirectMessage(
+                  activeUid,
+                  activeUserName,
+                  partnerUid,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            CircleAvatar(
+              backgroundColor: AppColors.primaryBlue,
+              child: IconButton(
+                icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                onPressed: () => _sendDirectMessage(
+                  activeUid,
+                  activeUserName,
+                  partnerUid,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _sendDirectMessage(
+    String activeUid,
+    String activeUserName,
+    String partnerUid,
+  ) async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
+    _messageController.clear();
+    await ref.read(directMessageActionsProvider).sendMessage(
+          senderUserId: activeUid,
+          senderName: activeUserName,
+          receiverUserId: partnerUid,
+          text: text,
+        );
   }
 }

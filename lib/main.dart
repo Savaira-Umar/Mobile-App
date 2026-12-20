@@ -25,11 +25,12 @@ import 'features/today/task_details_screen.dart';
 import 'features/today/today_screen.dart';
 import 'features/user2/user2_screen.dart';
 import 'providers/app_providers.dart';
+import 'providers/direct_message_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp().timeout(const Duration(seconds: 5));
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: true,
       cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
@@ -37,7 +38,6 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Firebase initialization warning: $e');
   }
-  await NotificationService.instance.init();
   runApp(const ProviderScope(child: OurdayApp()));
 }
 
@@ -102,6 +102,10 @@ class _MainNavigationShellHostState
     extends ConsumerState<MainNavigationShellHost> {
   int _selectedTabIndex = 0;
   StreamSubscription<String>? _notifTapSub;
+  final Set<String> _knownMessageIds = {};
+  final Set<String> _knownAssignedTaskIds = {};
+  bool _messagesSeeded = false;
+  bool _assignedSeeded = false;
 
   @override
   void initState() {
@@ -112,16 +116,20 @@ class _MainNavigationShellHostState
         _handleNotificationPayload(payload);
       }
     });
-    Future.microtask(() async {
-      await NotificationService.instance.requestPermissions();
-      await ref
-          .read(plannerActionsProvider)
-          .syncUserNotifications(widget.activeUid);
-      final pendingPayload =
-          NotificationService.instance.consumePendingPayload();
-      if (pendingPayload != null && mounted) {
-        _handleNotificationPayload(pendingPayload);
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.microtask(() async {
+        await NotificationService.instance.init();
+        await NotificationService.instance.requestPermissions();
+        if (!mounted) return;
+        await ref
+            .read(plannerActionsProvider)
+            .syncUserNotifications(widget.activeUid);
+        final pendingPayload =
+            NotificationService.instance.consumePendingPayload();
+        if (pendingPayload != null && mounted) {
+          _handleNotificationPayload(pendingPayload);
+        }
+      });
     });
   }
 
@@ -197,6 +205,56 @@ class _MainNavigationShellHostState
 
   @override
   Widget build(BuildContext context) {
+    // Notify on new incoming direct message from partner
+    ref.listen(directMessagesProvider, (_, next) {
+      final list = next.valueOrNull;
+      if (list == null) return;
+      if (!_messagesSeeded) {
+        _knownMessageIds.addAll(list.map((m) => m.id));
+        _messagesSeeded = true;
+        return;
+      }
+      for (final msg in list) {
+        if (_knownMessageIds.add(msg.id) &&
+            msg.senderUserId != widget.activeUid) {
+          NotificationService.instance.showInstantNotification(
+            id: msg.id.hashCode & 0x7fffffff,
+            title: 'Message from ${msg.senderName}',
+            body: msg.text,
+            payload: 'today',
+          );
+        }
+      }
+    });
+
+    // Notify on newly assigned task from partner
+    ref.listen(tasksProvider(widget.activeUid), (_, next) {
+      final list = next.valueOrNull;
+      if (list == null) return;
+      final assigned = list.where(
+        (t) =>
+            t.isAssigned &&
+            t.assignedByUserId != widget.activeUid &&
+            !t.deleted,
+      );
+      if (!_assignedSeeded) {
+        _knownAssignedTaskIds.addAll(assigned.map((t) => t.id));
+        _assignedSeeded = true;
+        return;
+      }
+      for (final task in assigned) {
+        if (_knownAssignedTaskIds.add(task.id)) {
+          final sender = task.assignedByName ?? 'Partner';
+          NotificationService.instance.showInstantNotification(
+            id: task.id.hashCode & 0x7fffffff,
+            title: 'New Task Assigned by $sender',
+            body: task.title,
+            payload: 'today',
+          );
+        }
+      }
+    });
+
     final activeDisplayName =
         ref.watch(profileProvider(widget.activeUid)).valueOrNull?.displayName ??
             AppUsers.defaultDisplayName(widget.activeUid);

@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_buttons.dart';
+import '../../core/widgets/profile_image_viewer.dart';
 import '../../core/widgets/sync_badge.dart';
 import '../../providers/app_providers.dart';
 
@@ -169,7 +170,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           children: [
             Text('You are running:', style: AppTypography.bodyMuted),
             SizedBox(height: 6),
-            Text('Ourday v1.0.0 (Build 1)', style: AppTypography.heading3),
+            Text('Ourday v1.1.0 (Build 2)', style: AppTypography.heading3),
             SizedBox(height: 12),
             Text('Package ID: com.savaira.app', style: AppTypography.caption),
           ],
@@ -284,44 +285,61 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
               ),
               child: Column(
                 children: [
-                  GestureDetector(
-                    onTap: () => _pickAvatar(userId),
-                    child: Stack(
-                      children: [
-                        Container(
-                          width: 84,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBlueLight,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.primaryBlue,
-                              width: 2.5,
+                  Stack(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          if (avatarImage != null) {
+                            ProfileImageViewer.show(
+                              context,
+                              imageProvider: avatarImage,
+                              title: displayName,
+                              heroTag: 'profile_avatar_$userId',
+                            );
+                          } else {
+                            _pickAvatar(userId);
+                          }
+                        },
+                        child: Hero(
+                          tag: 'profile_avatar_$userId',
+                          child: Container(
+                            width: 84,
+                            height: 84,
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryBlueLight,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.primaryBlue,
+                                width: 2.5,
+                              ),
+                              image: avatarImage != null
+                                  ? DecorationImage(
+                                      image: avatarImage,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : null,
                             ),
-                            image: avatarImage != null
-                                ? DecorationImage(
-                                    image: avatarImage,
-                                    fit: BoxFit.cover,
-                                  )
-                                : null,
-                          ),
-                          child: avatarImage != null
-                              ? null
-                              : Center(
-                                  child: Text(
-                                    initialLetter,
-                                    style: const TextStyle(
-                                      fontFamily: AppTypography.fontUi,
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryBlue,
+                            child: avatarImage != null
+                                ? null
+                                : Center(
+                                    child: Text(
+                                      initialLetter,
+                                      style: const TextStyle(
+                                        fontFamily: AppTypography.fontUi,
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primaryBlue,
+                                      ),
                                     ),
                                   ),
-                                ),
+                          ),
                         ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: GestureDetector(
+                          onTap: () => _pickAvatar(userId),
                           child: Container(
                             width: 28,
                             height: 28,
@@ -336,8 +354,8 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
 

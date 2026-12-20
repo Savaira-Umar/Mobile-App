@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/date_time_utils.dart';
+import '../../core/utils/quantity_detector.dart';
 import '../../core/widgets/app_buttons.dart';
 import '../../core/widgets/icon_picker_dialog.dart';
 import '../../core/widgets/icon_tile.dart';
@@ -44,6 +45,15 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
   int _reminderMinutes = 5;
   String? _selectedGoalId;
 
+  // Extended planning fields
+  bool _isDaily = false;
+  int? _durationMinutes;
+  bool _quantityEnabled = false;
+  bool _quantityManuallyTouched = false;
+  bool _durationManuallyTouched = false;
+  late TextEditingController _targetCountController;
+  late TextEditingController _unitController;
+
   final List<AppIconItem> _primaryGridIcons = AppIcons.primaryIcons;
 
   @override
@@ -54,6 +64,16 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
     _descController = TextEditingController(text: task?.description ?? '');
     _selectedIconKey = task?.iconKey ?? 'book';
     _isManualIconSelected = task != null;
+
+    _isDaily = task?.isDaily ?? false;
+    _durationMinutes = task?.durationMinutes;
+    _durationManuallyTouched = task != null;
+    _quantityEnabled = task?.hasQuantity ?? false;
+    _quantityManuallyTouched = task != null;
+    _targetCountController = TextEditingController(
+      text: task?.targetCount?.toString() ?? '',
+    );
+    _unitController = TextEditingController(text: task?.unitLabel ?? '');
 
     _selectedDate = task != null
         ? DateTimeUtils.parseStorageDate(task.date)
@@ -79,17 +99,43 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
     _titleController.removeListener(_onTitleChanged);
     _titleController.dispose();
     _descController.dispose();
+    _targetCountController.dispose();
+    _unitController.dispose();
     super.dispose();
   }
 
   void _onTitleChanged() {
+    final text = _titleController.text;
+    bool needsRebuild = false;
+
     if (!_isManualIconSelected) {
-      final autoKey = AutoIcons.matchTitle(_titleController.text);
+      final autoKey = AutoIcons.matchTitle(text);
       if (autoKey != _selectedIconKey) {
-        setState(() {
-          _selectedIconKey = autoKey;
-        });
+        _selectedIconKey = autoKey;
+        needsRebuild = true;
       }
+    }
+
+    if (!_quantityManuallyTouched) {
+      final detected = QuantityDetector.detectFromTitle(text);
+      if (detected != null) {
+        _quantityEnabled = true;
+        _targetCountController.text = detected.count.toString();
+        _unitController.text = detected.unit;
+        needsRebuild = true;
+      }
+    }
+
+    if (!_durationManuallyTouched) {
+      final detectedMins = QuantityDetector.detectDurationMinutes(text);
+      if (detectedMins != null && detectedMins != _durationMinutes) {
+        _durationMinutes = detectedMins;
+        needsRebuild = true;
+      }
+    }
+
+    if (needsRebuild && mounted) {
+      setState(() {});
     }
   }
 
@@ -177,6 +223,12 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
     final storageDate = DateTimeUtils.toStorageDate(_selectedDate);
     final now = DateTime.now();
 
+    final parsedTarget = _quantityEnabled
+        ? int.tryParse(_targetCountController.text.trim())
+        : null;
+    final cleanUnit =
+        _quantityEnabled ? _unitController.text.trim() : null;
+
     final task = TaskItem(
       id: widget.initialTask?.id ?? 'task_${now.millisecondsSinceEpoch}',
       title: title,
@@ -190,6 +242,18 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
       isDone: widget.initialTask?.isDone ?? false,
       isDue: widget.initialTask?.isDue ?? false,
       commentCount: widget.initialTask?.commentCount ?? 0,
+      isDaily: _isDaily,
+      dailyTemplateId: widget.initialTask?.dailyTemplateId,
+      durationMinutes: _durationMinutes,
+      targetCount: (parsedTarget != null && parsedTarget > 0) ? parsedTarget : null,
+      completedCount: widget.initialTask?.completedCount ?? 0,
+      unitLabel: (cleanUnit != null && cleanUnit.isNotEmpty) ? cleanUnit : null,
+      shiftedFromDate: widget.initialTask?.shiftedFromDate,
+      isAutoShifted: widget.initialTask?.isAutoShifted ?? false,
+      isSkipped: widget.initialTask?.isSkipped ?? false,
+      assignedByUserId: widget.initialTask?.assignedByUserId,
+      assignedByName: widget.initialTask?.assignedByName,
+      needsTimeSelection: false,
       ownerUserId: widget.initialTask?.ownerUserId ?? activeUserId,
       createdAt: widget.initialTask?.createdAt ?? now,
       updatedAt: now,
@@ -465,6 +529,173 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
 
             const SizedBox(height: 20),
 
+            // Daily Must-Do Toggle
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.cardWhite,
+                borderRadius: AppTheme.cardBorderRadius,
+                boxShadow: AppTheme.cardShadow,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.repeat_rounded,
+                          size: 18,
+                          color: Color(0xFF2E7D32),
+                        ),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Daily Must-Do',
+                                  style: AppTypography.heading3),
+                              Text(
+                                'Auto-repeats every day',
+                                style: AppTypography.bodyMuted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: _isDaily,
+                    activeTrackColor: const Color(0xFF2E7D32),
+                    onChanged: (val) => setState(() => _isDaily = val),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Duration / Time-block Planning
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.cardWhite,
+                borderRadius: AppTheme.cardBorderRadius,
+                boxShadow: AppTheme.cardShadow,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        size: 18,
+                        color: AppColors.primaryBlue,
+                      ),
+                      SizedBox(width: 8),
+                      Text('Duration (Day Planning)',
+                          style: AppTypography.heading3),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildDurationChip('None', null),
+                      _buildDurationChip('15m', 15),
+                      _buildDurationChip('20m', 20),
+                      _buildDurationChip('30m', 30),
+                      _buildDurationChip('1h', 60),
+                      _buildDurationChip('2h', 120),
+                      _buildDurationChip('3h', 180),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Quantity / Counter Goal (e.g. Drink 5 glass water)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.cardWhite,
+                borderRadius: AppTheme.cardBorderRadius,
+                boxShadow: AppTheme.cardShadow,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.tag_rounded,
+                              size: 18,
+                              color: AppColors.primaryBlue,
+                            ),
+                            SizedBox(width: 8),
+                            Flexible(
+                              child: Text('Track Quantity / Count',
+                                  style: AppTypography.heading3),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: _quantityEnabled,
+                        activeTrackColor: AppColors.primaryBlue,
+                        onChanged: (val) {
+                          setState(() {
+                            _quantityManuallyTouched = true;
+                            _quantityEnabled = val;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  if (_quantityEnabled) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: _targetCountController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Target',
+                              hintText: '5',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: _unitController,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit (optional)',
+                              hintText: 'glass, pages...',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
             // Reminder Toggle & Offset choices
             Container(
               padding: const EdgeInsets.all(16),
@@ -587,6 +818,36 @@ class _AddEditTaskScreenState extends ConsumerState<AddEditTaskScreen> {
 
             const SizedBox(height: 28),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDurationChip(String label, int? minutes) {
+    final isSelected = _durationMinutes == minutes;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _durationManuallyTouched = true;
+          _durationMinutes = minutes;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryBlue : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppColors.primaryBlue : AppColors.borderSubtle,
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.caption.copyWith(
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? Colors.white : AppColors.textNavy,
+            fontSize: 11.5,
+          ),
         ),
       ),
     );

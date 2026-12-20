@@ -14,6 +14,20 @@ class TaskItem {
   final int reminderMinutes;
   final int commentCount;
 
+  // Extended planning fields (all backwards-compatible with v1 docs)
+  final bool isDaily;
+  final String? dailyTemplateId;
+  final int? durationMinutes;
+  final int? targetCount;
+  final int completedCount;
+  final String? unitLabel;
+  final String? shiftedFromDate;
+  final bool isAutoShifted;
+  final bool isSkipped;
+  final String? assignedByUserId;
+  final String? assignedByName;
+  final bool needsTimeSelection;
+
   // Offline two-user conflict record when both edit same field offline
   final Map<String, dynamic>? conflict;
 
@@ -39,6 +53,18 @@ class TaskItem {
     this.goalTitle,
     this.reminderMinutes = 5,
     this.commentCount = 0,
+    this.isDaily = false,
+    this.dailyTemplateId,
+    this.durationMinutes,
+    this.targetCount,
+    this.completedCount = 0,
+    this.unitLabel,
+    this.shiftedFromDate,
+    this.isAutoShifted = false,
+    this.isSkipped = false,
+    this.assignedByUserId,
+    this.assignedByName,
+    this.needsTimeSelection = false,
     this.conflict,
     required this.ownerUserId,
     required this.createdAt,
@@ -46,10 +72,16 @@ class TaskItem {
     required this.updatedBy,
     this.version = 1,
     this.deleted = false,
-    this.schemaVersion = 1,
+    this.schemaVersion = 2,
   });
 
   bool get hasConflict => conflict != null && conflict!.isNotEmpty;
+  bool get hasQuantity => targetCount != null && targetCount! > 0;
+  int get remainingCount =>
+      hasQuantity ? (targetCount! - completedCount).clamp(0, targetCount!) : 0;
+  bool get isShifted => shiftedFromDate != null && shiftedFromDate!.isNotEmpty;
+  bool get isAssigned =>
+      assignedByUserId != null && assignedByUserId!.isNotEmpty;
 
   TaskItem copyWith({
     String? id,
@@ -65,6 +97,21 @@ class TaskItem {
     String? goalTitle,
     int? reminderMinutes,
     int? commentCount,
+    bool? isDaily,
+    String? dailyTemplateId,
+    int? durationMinutes,
+    bool clearDuration = false,
+    int? targetCount,
+    bool clearQuantity = false,
+    int? completedCount,
+    String? unitLabel,
+    String? shiftedFromDate,
+    bool clearShifted = false,
+    bool? isAutoShifted,
+    bool? isSkipped,
+    String? assignedByUserId,
+    String? assignedByName,
+    bool? needsTimeSelection,
     Map<String, dynamic>? conflict,
     bool clearConflict = false,
     String? ownerUserId,
@@ -88,6 +135,20 @@ class TaskItem {
       goalTitle: clearGoal ? null : (goalTitle ?? this.goalTitle),
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       commentCount: commentCount ?? this.commentCount,
+      isDaily: isDaily ?? this.isDaily,
+      dailyTemplateId: dailyTemplateId ?? this.dailyTemplateId,
+      durationMinutes:
+          clearDuration ? null : (durationMinutes ?? this.durationMinutes),
+      targetCount: clearQuantity ? null : (targetCount ?? this.targetCount),
+      completedCount: clearQuantity ? 0 : (completedCount ?? this.completedCount),
+      unitLabel: clearQuantity ? null : (unitLabel ?? this.unitLabel),
+      shiftedFromDate:
+          clearShifted ? null : (shiftedFromDate ?? this.shiftedFromDate),
+      isAutoShifted: clearShifted ? false : (isAutoShifted ?? this.isAutoShifted),
+      isSkipped: isSkipped ?? this.isSkipped,
+      assignedByUserId: assignedByUserId ?? this.assignedByUserId,
+      assignedByName: assignedByName ?? this.assignedByName,
+      needsTimeSelection: needsTimeSelection ?? this.needsTimeSelection,
       conflict: clearConflict ? null : (conflict ?? this.conflict),
       ownerUserId: ownerUserId ?? this.ownerUserId,
       createdAt: createdAt ?? this.createdAt,
@@ -113,6 +174,18 @@ class TaskItem {
       'goalTitle': goalTitle,
       'reminderMinutes': reminderMinutes,
       'commentCount': commentCount,
+      'isDaily': isDaily,
+      'dailyTemplateId': dailyTemplateId,
+      'durationMinutes': durationMinutes,
+      'targetCount': targetCount,
+      'completedCount': completedCount,
+      'unitLabel': unitLabel,
+      'shiftedFromDate': shiftedFromDate,
+      'isAutoShifted': isAutoShifted,
+      'isSkipped': isSkipped,
+      'assignedByUserId': assignedByUserId,
+      'assignedByName': assignedByName,
+      'needsTimeSelection': needsTimeSelection,
       'conflict': conflict,
       'ownerUserId': ownerUserId,
       'createdAt': createdAt.toIso8601String(),
@@ -138,6 +211,18 @@ class TaskItem {
       goalTitle: json['goalTitle'] as String?,
       reminderMinutes: (json['reminderMinutes'] as int?) ?? 5,
       commentCount: (json['commentCount'] as int?) ?? 0,
+      isDaily: (json['isDaily'] as bool?) ?? false,
+      dailyTemplateId: json['dailyTemplateId'] as String?,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt(),
+      targetCount: (json['targetCount'] as num?)?.toInt(),
+      completedCount: (json['completedCount'] as num?)?.toInt() ?? 0,
+      unitLabel: json['unitLabel'] as String?,
+      shiftedFromDate: json['shiftedFromDate'] as String?,
+      isAutoShifted: (json['isAutoShifted'] as bool?) ?? false,
+      isSkipped: (json['isSkipped'] as bool?) ?? false,
+      assignedByUserId: json['assignedByUserId'] as String?,
+      assignedByName: json['assignedByName'] as String?,
+      needsTimeSelection: (json['needsTimeSelection'] as bool?) ?? false,
       conflict: json['conflict'] is Map
           ? Map<String, dynamic>.from(json['conflict'] as Map)
           : null,

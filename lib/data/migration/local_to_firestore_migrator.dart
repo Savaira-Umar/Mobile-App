@@ -188,7 +188,7 @@ class LocalToFirestoreMigrator {
       }
 
       if (ops > 0) {
-        await batch.commit();
+        await batch.commit().timeout(const Duration(seconds: 8));
       }
       await prefs.setBool(key, true);
     } catch (e) {

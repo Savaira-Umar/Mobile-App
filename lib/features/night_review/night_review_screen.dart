@@ -84,11 +84,17 @@ class _NightReviewScreenState extends ConsumerState<NightReviewScreen> {
       _noteController.text = existingReview?.reflections ?? '';
     }
 
-    final todayTasks = (tasksAsync.valueOrNull ?? [])
-        .where((t) => t.date == dateKey)
+    final allTasks = tasksAsync.valueOrNull ?? [];
+    final tomorrowKey =
+        DateTimeUtils.toStorageDate(now.add(const Duration(days: 1)));
+    final todayTasks = allTasks.where((t) => t.date == dateKey).toList();
+    final completedTasks = todayTasks.where((t) => t.isDone).toList();
+    final pendingTasks = todayTasks.where((t) => !t.isDone).toList();
+    final shiftedFromToday = allTasks
+        .where((t) => t.shiftedFromDate == dateKey && t.date != dateKey)
         .toList();
-    final completedCount = todayTasks.where((t) => t.isDone).length;
-    final pendingCount = todayTasks.length - completedCount;
+    final completedCount = completedTasks.length;
+    final pendingCount = pendingTasks.length;
 
     return Scaffold(
       backgroundColor: AppColors.bgGradientStart,
@@ -230,7 +236,90 @@ class _NightReviewScreenState extends ConsumerState<NightReviewScreen> {
               ],
             ),
 
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
+
+            // Completed Tasks list
+            if (completedTasks.isNotEmpty) ...[
+              Text(
+                'Completed Today (${completedTasks.length})',
+                style: AppTypography.heading3.copyWith(
+                  color: AppColors.doneGreenDark,
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ...completedTasks.map((t) => _ReviewTaskRow(
+                    title: t.title,
+                    icon: Icons.check_circle_rounded,
+                    color: AppColors.doneGreen,
+                  )),
+              const SizedBox(height: 14),
+            ],
+
+            // Shifted to Next Day list
+            if (shiftedFromToday.isNotEmpty) ...[
+              Text(
+                'Shifted to Next Day (${shiftedFromToday.length})',
+                style: AppTypography.heading3.copyWith(
+                  color: const Color(0xFFE65100),
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ...shiftedFromToday.map((t) => _ReviewTaskRow(
+                    title: t.title,
+                    subtitle: 'Moved to ${DateTimeUtils.formatDisplayDate(t.date)}',
+                    icon: Icons.fast_forward_rounded,
+                    color: const Color(0xFFE65100),
+                  )),
+              const SizedBox(height: 14),
+            ],
+
+            // Pending Tasks + 1-tap Shift All to Tomorrow
+            if (pendingTasks.isNotEmpty) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Pending (${pendingTasks.length})',
+                    style: AppTypography.heading3.copyWith(
+                      color: AppColors.dueRedDark,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final actions = ref.read(plannerActionsProvider);
+                      for (final t in pendingTasks) {
+                        if (!t.isDaily) {
+                          await actions.shiftTaskToDate(t, tomorrowKey);
+                        }
+                      }
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(
+                            content: Text('Pending tasks shifted to tomorrow!'),
+                            backgroundColor: AppColors.primaryBlueDark,
+                          ),
+                        );
+                    },
+                    icon: const Icon(Icons.fast_forward_rounded, size: 16),
+                    label: const Text('Shift all →'),
+                  ),
+                ],
+              ),
+              ...pendingTasks.map((t) => _ReviewTaskRow(
+                    title: t.title,
+                    subtitle: t.isDaily ? 'Daily Must-Do' : 'Not completed yet',
+                    icon: Icons.radio_button_unchecked_rounded,
+                    color: AppColors.dueRed,
+                  )),
+              const SizedBox(height: 14),
+            ],
+
+            const SizedBox(height: 8),
 
             // Note Section
             const Text(
@@ -279,6 +368,65 @@ class _NightReviewScreenState extends ConsumerState<NightReviewScreen> {
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReviewTaskRow extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final Color color;
+
+  const _ReviewTaskRow({
+    required this.title,
+    this.subtitle,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.cardWhite,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.borderSubtle.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(
+                    subtitle!,
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 10.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

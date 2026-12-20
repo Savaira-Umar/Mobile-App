@@ -177,12 +177,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
           );
           return;
         }
-        await LocalToFirestoreMigrator.runIfNeeded(user.uid);
         state = AuthState(
           isInitialized: true,
           activeUserId: user.uid,
           email: user.email,
         );
+        unawaited(LocalToFirestoreMigrator.runIfNeeded(user.uid));
       });
     } catch (_) {
       state = const AuthState(isInitialized: true, activeUserId: null);
@@ -447,6 +447,184 @@ class PlannerActions {
       await NotificationService.instance.scheduleTaskReminder(updated, settings);
     }
     _invalidateLocalIfNeeded(task.ownerUserId);
+  }
+
+  Future<void> shiftTaskToDate(
+    TaskItem task,
+    String targetDate, {
+    bool isAuto = false,
+  }) async {
+    final now = DateTime.now();
+    final updated = task.copyWith(
+      date: targetDate,
+      isDone: false,
+      isSkipped: false,
+      shiftedFromDate: task.date,
+      isAutoShifted: isAuto,
+      updatedAt: now,
+      updatedBy: task.ownerUserId,
+      version: task.version + 1,
+    );
+    await saveTask(updated);
+  }
+
+  Future<void> updateTaskCount(TaskItem task, int newCount) async {
+    final target = task.targetCount ?? 0;
+    if (target <= 0) return;
+    final clamped = newCount.clamp(0, target);
+    final now = DateTime.now();
+    final updated = task.copyWith(
+      completedCount: clamped,
+      isDone: clamped >= target,
+      updatedAt: now,
+      updatedBy: task.ownerUserId,
+      version: task.version + 1,
+    );
+    await saveTask(updated);
+  }
+
+  /// Records partial progress on today's task and shifts the remaining count to tomorrow.
+  Future<void> shiftRemainingQuantity(TaskItem task) async {
+    final remaining = task.remainingCount;
+    if (remaining <= 0) return;
+    final now = DateTime.now();
+    final baseDate = DateTimeUtils.parseStorageDate(task.date);
+    final tomorrowStr =
+        DateTimeUtils.toStorageDate(baseDate.add(const Duration(days: 1)));
+
+    // Create tomorrow's task for remaining count
+    final nextTask = task.copyWith(
+      id: 'task_${now.millisecondsSinceEpoch}_rem',
+      date: tomorrowStr,
+      targetCount: remaining,
+      completedCount: 0,
+      isDone: false,
+      isDaily: false,
+      shiftedFromDate: task.date,
+      isAutoShifted: false,
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    );
+    await saveTask(nextTask);
+
+    // Lock today's task at its completed progress so user sees it done/recorded
+    final updatedToday = task.copyWith(
+      targetCount: task.completedCount,
+      isDone: true,
+      updatedAt: now,
+      version: task.version + 1,
+    );
+    await saveTask(updatedToday);
+  }
+
+  /// Ensures daily must-do tasks exist for the given date (no duplicates).
+  Future<void> ensureDailyInstancesForDate(String userId, String targetDate) async {
+    final repo = _ref.read(taskRepositoryProvider);
+    final allTasks = await repo.getTasks(ownerUserId: userId);
+    final dailyTemplates = allTasks
+        .where((t) => !t.deleted && t.isDaily && t.dailyTemplateId == null)
+        .toList();
+    if (dailyTemplates.isEmpty) return;
+
+    final existingForDate = allTasks
+        .where((t) => !t.deleted && t.date == targetDate)
+        .toList();
+
+    final now = DateTime.now();
+    for (final tpl in dailyTemplates) {
+      if (tpl.date == targetDate) continue;
+      final alreadyExists = existingForDate.any(
+        (t) => t.dailyTemplateId == tpl.id || (t.isDaily && t.title == tpl.title),
+      );
+      if (alreadyExists) continue;
+
+      final instance = tpl.copyWith(
+        id: 'daily_${tpl.id}_$targetDate',
+        date: targetDate,
+        dailyTemplateId: tpl.id,
+        isDone: false,
+        isDue: false,
+        isSkipped: false,
+        completedCount: 0,
+        clearShifted: true,
+        commentCount: 0,
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: userId,
+        version: 1,
+      );
+      await repo.saveTask(instance);
+    }
+    _invalidateLocalIfNeeded(userId);
+  }
+
+  /// Automatically shifts unfinished tasks from past dates to today.
+  /// Returns the count of tasks auto-shifted.
+  Future<int> autoRolloverMissedTasks(String userId) async {
+    final todayStr = DateTimeUtils.todayStorageDate();
+    final repo = _ref.read(taskRepositoryProvider);
+    final allTasks = await repo.getTasks(ownerUserId: userId);
+    final missed = allTasks.where((t) {
+      if (t.deleted || t.isDone || t.isSkipped || t.isDaily) return false;
+      return t.date.isNotEmpty && t.date.compareTo(todayStr) < 0;
+    }).toList();
+
+    if (missed.isEmpty) return 0;
+
+    final now = DateTime.now();
+    for (final task in missed) {
+      final shifted = task.copyWith(
+        date: todayStr,
+        shiftedFromDate: task.date,
+        isAutoShifted: true,
+        updatedAt: now,
+        updatedBy: userId,
+        version: task.version + 1,
+      );
+      await repo.saveTask(shifted);
+    }
+    _invalidateLocalIfNeeded(userId);
+    return missed.length;
+  }
+
+  /// Assigns a new task to the partner user. Assignee chooses their own time.
+  Future<void> assignTaskToPartner({
+    required String fromUserId,
+    required String fromUserName,
+    required String toUserId,
+    required String title,
+    String description = '',
+    required String date,
+    int? durationMinutes,
+    int? targetCount,
+    String? unitLabel,
+    String iconKey = 'task',
+  }) async {
+    final now = DateTime.now();
+    final task = TaskItem(
+      id: 'task_assign_${now.millisecondsSinceEpoch}',
+      title: title.trim(),
+      description: description.trim(),
+      time: '09:00 AM',
+      date: date,
+      iconKey: iconKey,
+      isDone: false,
+      durationMinutes: durationMinutes,
+      targetCount: targetCount,
+      completedCount: 0,
+      unitLabel: unitLabel,
+      assignedByUserId: fromUserId,
+      assignedByName: fromUserName,
+      needsTimeSelection: true,
+      ownerUserId: toUserId,
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: fromUserId,
+      version: 1,
+    );
+    await _ref.read(taskRepositoryProvider).saveTask(task);
+    _invalidateLocalIfNeeded(toUserId);
   }
 
   Future<void> resolveTaskConflict(TaskItem task, {required bool keepMine}) async {

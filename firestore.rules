@@ -13,10 +13,12 @@ service cloud.firestore {
       return isAuthorizedPair() && request.auth.uid == ownerId;
     }
 
-    // Tasks: both allowed users can read; only owner can create/update/soft-delete.
+    // Tasks: both allowed users can read; owner can create/update/delete,
+    // and partner can create a task assigned by them.
     match /tasks/{taskId} {
       allow read: if isAuthorizedPair();
-      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow create: if isOwner(request.resource.data.ownerUserId) ||
+        (isAuthorizedPair() && request.resource.data.assignedByUserId == request.auth.uid);
       allow update, delete: if isOwner(resource.data.ownerUserId);
     }
 
@@ -60,6 +62,16 @@ service cloud.firestore {
         request.resource.data.authorUserId == request.auth.uid;
       allow update, delete: if isAuthorizedPair() &&
         resource.data.authorUserId == request.auth.uid;
+    }
+
+    // Direct messages between the authorized pair.
+    match /direct_messages/{messageId} {
+      allow read: if isAuthorizedPair();
+      allow create: if isAuthorizedPair() &&
+        request.resource.data.senderUserId == request.auth.uid;
+      allow update: if isAuthorizedPair();
+      allow delete: if isAuthorizedPair() &&
+        resource.data.senderUserId == request.auth.uid;
     }
   }
 }
