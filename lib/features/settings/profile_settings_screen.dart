@@ -170,7 +170,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           children: [
             Text('You are running:', style: AppTypography.bodyMuted),
             SizedBox(height: 6),
-            Text('Ourday v1.2.0 (Build 4)', style: AppTypography.heading3),
+            Text('Ourday v1.2.1 (Build 5)', style: AppTypography.heading3),
             SizedBox(height: 12),
             Text('Package ID: com.savaira.app', style: AppTypography.caption),
           ],

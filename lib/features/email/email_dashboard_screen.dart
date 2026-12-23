@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_users.dart';
@@ -243,7 +244,16 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
       );
   }
 
-  void _showConnectGmailSetupDialog() {
+  void _showConnectGmailSetupDialog(
+    EmailAssistantSettings settings,
+    String activeUid,
+  ) {
+    final workerUrl = settings.backendWorkerUrl?.trim() ?? '';
+    final hasWorker = workerUrl.isNotEmpty;
+    final oauthUrl = hasWorker
+        ? '${workerUrl.replaceAll(RegExp(r'/$'), '')}/oauth/start?uid=$activeUid'
+        : '';
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -287,35 +297,92 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Your real Gmail account will NOT be connected until you approve and configure these free services:',
+                hasWorker
+                    ? 'Backend URL is saved! Copy the link below and open it in Chrome to authorize your Gmail:'
+                    : 'Your real Gmail account will NOT be connected until you deploy the free backend and save the Worker URL:',
                 style: AppTypography.bodyMuted.copyWith(fontSize: 13),
               ),
               const SizedBox(height: 14),
-              const _SetupStep(
-                number: '1',
-                title: 'Cloudflare Workers (Free Tier)',
-                subtitle:
-                    'Stores OAuth refresh token securely & runs scheduled sync every 5–10 min.',
-              ),
-              const _SetupStep(
-                number: '2',
-                title: 'Google Cloud OAuth (Read-Only)',
-                subtitle:
-                    'Enable Gmail API with gmail.readonly scope. No password ever stored.',
-              ),
-              const _SetupStep(
-                number: '3',
-                title: 'Gemini API Key (Free Tier)',
-                subtitle:
-                    'Classifies emails into 12 folders, sets priority & writes summaries.',
-              ),
-              const _SetupStep(
-                number: '4',
-                title: 'Firebase Cloud Messaging (Free)',
-                subtitle:
-                    'Sends instant push alerts for Urgent/High emails even when app is closed.',
-              ),
-              const SizedBox(height: 14),
+              if (hasWorker) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0F6FF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.primaryBlue.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: SelectableText(
+                    oauthUrl,
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 11.5,
+                      color: AppColors.primaryBlueDark,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: oauthUrl));
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(
+                            duration: Duration(seconds: 3),
+                            content: Text(
+                              'OAuth link copied! Paste in Chrome to connect Gmail.',
+                            ),
+                            backgroundColor: AppColors.primaryBlueDark,
+                          ),
+                        );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copy Connect Gmail Link'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ] else ...[
+                const _SetupStep(
+                  number: '1',
+                  title: 'Cloudflare Workers (Free Tier)',
+                  subtitle:
+                      'Stores OAuth refresh token securely & runs scheduled sync every 10 min.',
+                ),
+                const _SetupStep(
+                  number: '2',
+                  title: 'Google Cloud OAuth (gmail.modify)',
+                  subtitle:
+                      'Allows reading, Spam check & confirmed Move to Trash. No password stored.',
+                ),
+                const _SetupStep(
+                  number: '3',
+                  title: 'Gemini API Key (Free Tier)',
+                  subtitle:
+                      'Classifies emails into 13 folders (incl. Spam), sets priority & summaries.',
+                ),
+                const _SetupStep(
+                  number: '4',
+                  title: 'Paste Worker URL in Settings',
+                  subtitle:
+                      'Tap "Configure Backend" below to enter your deployed Worker URL.',
+                ),
+                const SizedBox(height: 12),
+              ],
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -332,7 +399,7 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Safety Guarantee: Read-only access. Never deletes emails or sends replies.',
+                        'Safety Guarantee: Never permanently deletes emails or sends replies.',
                         style: AppTypography.caption.copyWith(
                           color: AppColors.doneGreenDark,
                           fontWeight: FontWeight.w700,
@@ -342,21 +409,41 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('Close'),
                     ),
                   ),
-                  child: const Text('Got it'),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        widget.onOpenSettings();
+                      },
+                      icon: const Icon(Icons.tune_rounded, size: 17),
+                      label: const Text('Configure'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -516,11 +603,13 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Connect Gmail (Read-Only)',
+                          'Connect Gmail (OAuth)',
                           style: AppTypography.heading3.copyWith(fontSize: 13.5),
                         ),
                         Text(
-                          'Free backend setup pending your approval',
+                          settings.backendWorkerUrl?.isNotEmpty == true
+                              ? 'Tap Connect to authorize your Gmail'
+                              : 'Configure free backend URL first',
                           style: AppTypography.caption.copyWith(fontSize: 11),
                         ),
                       ],
@@ -528,7 +617,8 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
                   ),
                   const SizedBox(width: 6),
                   ElevatedButton(
-                    onPressed: _showConnectGmailSetupDialog,
+                    onPressed: () =>
+                        _showConnectGmailSetupDialog(settings, activeUid),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryBlue,
                       foregroundColor: Colors.white,
@@ -540,9 +630,14 @@ class _EmailDashboardScreenState extends ConsumerState<EmailDashboardScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Setup',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    child: Text(
+                      settings.backendWorkerUrl?.isNotEmpty == true
+                          ? 'Connect'
+                          : 'Setup',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
