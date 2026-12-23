@@ -10,6 +10,9 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/app_typography.dart';
 import 'core/widgets/app_shell.dart';
 import 'features/auth/login_screen.dart';
+import 'features/email/email_dashboard_screen.dart';
+import 'features/email/email_detail_screen.dart';
+import 'features/email/email_settings_screen.dart';
 import 'features/goals/add_edit_goal_screen.dart';
 import 'features/goals/goal_details_screen.dart';
 import 'features/goals/goals_list_screen.dart';
@@ -400,6 +403,25 @@ class _MainNavigationShellHostState
 
       // 3: User 2 Screen (S9)
       const User2Screen(),
+
+      // 4: AI Email Assistant Dashboard
+      EmailDashboardScreen(
+        onOpenEmail: (email) {
+          _navigateTo(
+            EmailDetailScreen(
+              email: email,
+              onBack: () => Navigator.of(context).pop(),
+            ),
+          );
+        },
+        onOpenSettings: () {
+          _navigateTo(
+            EmailSettingsScreen(
+              onBack: () => Navigator.of(context).pop(),
+            ),
+          );
+        },
+      ),
     ];
 
     return AppShell(

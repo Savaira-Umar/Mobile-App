@@ -88,7 +88,7 @@ class SidebarWidget extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // 4 Navigation Items
+            // 5 Navigation Items
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
@@ -126,6 +126,14 @@ class SidebarWidget extends StatelessWidget {
                       activeColor: AppColors.primaryBlue,
                       inactiveColor: AppColors.user2Pink,
                       hasLock: isUser2Locked,
+                    ),
+                    const SizedBox(height: 14),
+                    _buildNavItem(
+                      index: 4,
+                      label: 'Email',
+                      icon: Icons.mark_email_unread_rounded,
+                      activeColor: AppColors.primaryBlue,
+                      inactiveColor: const Color(0xFF3F51B5),
                     ),
                   ],
                 ),

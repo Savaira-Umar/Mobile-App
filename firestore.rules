@@ -73,5 +73,17 @@ service cloud.firestore {
       allow delete: if isAuthorizedPair() &&
         resource.data.senderUserId == request.auth.uid;
     }
+
+    // Email Assistant: strictly PRIVATE to the owner (partner cannot read/write).
+    match /email_items/{emailId} {
+      allow read: if isOwner(resource.data.ownerUserId);
+      allow create: if isOwner(request.resource.data.ownerUserId);
+      allow update, delete: if isOwner(resource.data.ownerUserId);
+    }
+
+    // Email Assistant settings & AI instructions: strictly PRIVATE to owner.
+    match /email_settings/{userId} {
+      allow read, create, update, delete: if isOwner(userId);
+    }
   }
 }
